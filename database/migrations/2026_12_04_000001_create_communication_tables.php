@@ -87,6 +87,7 @@ return new class extends Migration
             $table->dropIndex(['channel', 'status']);
             $table->dropIndex(['created_at']);
             $table->dropUnique(['dedupe_key']);
+            $table->dropIndex(['event']);
             $table->dropColumn(['event', 'provider', 'provider_message_id', 'subject', 'attempts', 'error', 'response', 'dedupe_key', 'sent_at']);
         });
         Schema::dropIfExists('integration_audits');

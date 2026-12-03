@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased]: Demo mode
+
+### Added
+
+- **Demo mode** (`DEMO_MODE=true`) for a public demo site.
+  - Demo accounts (`@delix.test`) can browse everything and run parcel, merchant, payout and live chat workflows.
+  - Demo accounts cannot change passwords, profiles, users, settings, integrations, tracking statuses or the license.
+  - The owner admin you create in the installer is not restricted.
+  - A demo banner shows inside the panels, and the login page lists the demo accounts.
+- **`php artisan demo:reset`**: reloads the demo data. It runs nightly at `DEMO_RESET_AT` (default 03:00).
+  - Keeps every setting, including the license, plus the owner accounts.
+  - Signs out every session from before the reset, because user IDs change.
+  - Runs only with demo mode on and on a database prepared with `demo:reset --init`.
+
+### Changed
+
+- `fakerphp/faker` is now a production dependency, so demo data can be generated on the server.
+- Fixed: the communication migration couldn't roll back on SQLite, because it dropped `notification_logs.event` before that column's index.
+
 ## [Unreleased]: Licensed installs
 
 ### Added

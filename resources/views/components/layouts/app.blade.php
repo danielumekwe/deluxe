@@ -74,6 +74,9 @@
 
     <main class="px-4 py-6 sm:px-6 lg:px-8">
         @include('partials.license-banner')
+        @if (\App\Support\Demo::restricts($user))
+            <div class="mb-4 rounded-lg bg-sky-50 px-4 py-3 text-sm text-sky-800 ring-1 ring-sky-200"><strong>Demo.</strong> Explore freely: book and move parcels, add merchants, record payouts, answer live chat. Passwords, users and system settings are locked, and the data resets every night.</div>
+        @endif
         <x-flash />
         {{ $slot }}
     </main>

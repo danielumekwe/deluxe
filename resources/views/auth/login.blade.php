@@ -4,11 +4,11 @@
             <div>
                 <h1 class="text-3xl font-bold tracking-tight text-ink-900">Sign in to your panel</h1>
                 <p class="mt-3 text-slate-600">One login for administrators, branch teams, merchants, merchant staff and riders. You land in the panel for your role.</p>
-                @if (app()->environment('local'))
+                @if (app()->environment('local') || \App\Support\Demo::enabled())
                     <div class="mt-6 rounded-xl bg-white p-4 text-sm ring-1 ring-slate-200">
                         <p class="font-semibold text-ink-900">Demo accounts <span class="font-normal text-slate-500">(password: <code>password</code>)</span></p>
                         <ul class="mt-2 space-y-1 text-slate-600">
-                            @foreach (['admin@delix.test' => 'Admin', 'manager@delix.test' => 'Branch manager', 'staff@delix.test' => 'Branch staff', 'merchant@delix.test' => 'Merchant', 'merchantstaff@delix.test' => 'Merchant staff', 'rider@delix.test' => 'Rider'] as $email => $role)
+                            @foreach (\App\Support\Demo::ACCOUNTS as $email => $role)
                                 <li class="flex justify-between gap-4"><span>{{ $role }}</span><button type="button" class="link" onclick="document.getElementById('email').value='{{ $email }}';document.getElementById('password').value='password'">{{ $email }}</button></li>
                             @endforeach
                         </ul>

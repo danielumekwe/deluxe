@@ -2,16 +2,20 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\DemoMode;
 use App\Http\Middleware\EnsureLicensed;
 use App\Models\NotificationTemplate;
 use App\Services\Communication\MailSettings;
 use App\Services\Communication\Notifications\NotificationEvents;
 use App\Services\Communication\Sms\SmsManager;
+use App\Support\Demo;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -30,6 +34,12 @@ class AppServiceProvider extends ServiceProvider
         // License enforcement on every web page (see App\Licensing).
         $kernel = $this->app->make(HttpKernel::class);
         $kernel->appendMiddlewareToGroup('web', EnsureLicensed::class);
+        $kernel->appendMiddlewareToGroup('web', DemoMode::class);
+        Event::listen(Login::class, function () {
+            if (Demo::enabled() && request()->hasSession()) {
+                request()->session()->put('demo_epoch', DemoMode::epoch());
+            }
+        });
         $kernel->addToMiddlewarePriorityBefore(AuthenticatesRequests::class, EnsureLicensed::class);
 
         // Templates are addressed by event key and created from defaults on first use.

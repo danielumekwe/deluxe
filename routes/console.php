@@ -18,3 +18,8 @@ Schedule::command('chat:prune')->daily();
 // License check-in. Hourly attempt; Licensing::checkDue() limits real calls to about one a day
 // (and one retry every 6 hours while the license server can't be reached).
 Schedule::command('license:check')->hourly()->withoutOverlapping();
+
+// Demo sites only (DEMO_MODE=true and prepared with `demo:reset --init`): fresh demo data every night.
+if (config('demo.enabled')) {
+    Schedule::command('demo:reset --force')->dailyAt(config('demo.reset_at'))->withoutOverlapping();
+}

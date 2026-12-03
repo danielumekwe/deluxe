@@ -24,7 +24,7 @@ _Last updated: 2026-12-03_
 
 ## Tests
 
-`php artisan test`: **109 tests pass**.
+`php artisan test`: **116 tests pass**.
 
 | Suite | Covers |
 | --- | --- |
@@ -37,6 +37,7 @@ _Last updated: 2026-12-03_
 | `Communication/NotificationTest` | Event mapping (origin/destination facility), recipients, HTML escaping, de-duplication, queueing, outage does not block status updates, retry, invalid phone handling |
 | `Communication/WhatsAppCloudTest` | Token encryption/masking, settings validation, template send payload, unapproved/mismatched templates refused, error classification and token scrubbing, connection test, template sync, webhook handshake, signature validation, forward-only status updates, event mapping + de-duplication + retry, admin-only access |
 | `LicensingTest` | Release-mode enforcement: install redirect (even on localhost), activation and domain lock, server refusals, copied site on another domain, edited/forged/foreign tokens, revoked/suspended lock, expired and offline read-only, grace period, check-in sends counts only, unreachable server keeps license, staff/branch limits, feature gating, deactivate to move |
+| `DemoModeTest`, `DemoResetTest` | Demo visitors blocked from passwords, users, settings, license and integrations; operations allowed; owner unrestricted; login demo list; pre-reset sessions signed out; reset refuses unless enabled and prepared; reset reloads data and keeps license, settings and owner |
 | `Communication/TemplateEditorTest` | Event list, toggles, unknown-variable validation, HTML sanitising, preview, restore default |
 
 No test contacts a real email, SMS or WhatsApp service. `Http::preventStrayRequests()` fails any test that tries.

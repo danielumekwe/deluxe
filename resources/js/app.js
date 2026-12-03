@@ -60,3 +60,104 @@ document.querySelectorAll('canvas[data-chart]').forEach((canvas) => {
     if (cfg.type === 'doughnut') cfg.options.cutout = '68%';
     new Chart(canvas, cfg);
 });
+
+/* ---------- Public website ---------- */
+document.documentElement.classList.add('js');
+
+// Hero slider: autoplay, arrows, dots, keyboard, swipe, pause on hover/focus/hidden tab
+document.querySelectorAll('[data-slider]').forEach((root) => {
+    const slides = [...root.querySelectorAll('[data-slide]')];
+    const dots = [...root.querySelectorAll('[data-slide-dot]')];
+    const delay = 6500;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let current = 0;
+    let timer = null;
+    root.style.setProperty('--slide-ms', delay + 'ms');
+
+    const show = (i) => {
+        current = (i + slides.length) % slides.length;
+        slides.forEach((s, n) => {
+            s.classList.toggle('is-active', n === current);
+            s.setAttribute('aria-hidden', n === current ? 'false' : 'true');
+        });
+        dots.forEach((d, n) => {
+            d.classList.remove('is-active', 'is-done');
+            void d.offsetWidth; // restart progress animation
+            if (n === current) d.classList.add('is-active');
+            if (n < current) d.classList.add('is-done');
+        });
+        restart();
+    };
+    const restart = () => {
+        clearTimeout(timer);
+        if (!reduce && !root.classList.contains('is-paused')) timer = setTimeout(() => show(current + 1), delay);
+    };
+    const pause = (on) => { root.classList.toggle('is-paused', on); on ? clearTimeout(timer) : restart(); };
+
+    root.querySelector('[data-slide-next]')?.addEventListener('click', () => show(current + 1));
+    root.querySelector('[data-slide-prev]')?.addEventListener('click', () => show(current - 1));
+    dots.forEach((d, n) => d.addEventListener('click', () => show(n)));
+    root.addEventListener('mouseenter', () => pause(true));
+    root.addEventListener('mouseleave', () => pause(false));
+    root.addEventListener('focusin', () => pause(true));
+    root.addEventListener('focusout', () => pause(false));
+    document.addEventListener('visibilitychange', () => pause(document.hidden));
+    root.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') show(current + 1);
+        if (e.key === 'ArrowLeft') show(current - 1);
+    });
+    let x0 = null;
+    root.addEventListener('touchstart', (e) => (x0 = e.touches[0].clientX), { passive: true });
+    root.addEventListener('touchend', (e) => {
+        if (x0 === null) return;
+        const dx = e.changedTouches[0].clientX - x0;
+        if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+        x0 = null;
+    });
+    show(0);
+});
+
+// Mobile menu
+document.querySelectorAll('[data-mobile-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        const menu = document.querySelector('[data-mobile-menu]');
+        const open = menu.classList.toggle('hidden') === false;
+        btn.setAttribute('aria-expanded', String(open));
+    });
+});
+
+// Header shadow once scrolled
+const siteHeader = document.querySelector('[data-site-header]');
+if (siteHeader) {
+    const onScroll = () => siteHeader.classList.toggle('shadow-lg', window.scrollY > 10);
+    addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+}
+
+// Reveal on scroll + animated counters
+const countUp = (el) => {
+    const target = Number(el.dataset.count);
+    if (!target || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const start = performance.now();
+    const step = (t) => {
+        const p = Math.min(1, (t - start) / 1600);
+        el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))).toLocaleString();
+        if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+};
+if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+            if (!e.isIntersecting) return;
+            e.target.classList.add('is-visible');
+            if (e.target.dataset.count !== undefined) countUp(e.target);
+            e.target.querySelectorAll?.('[data-count]').forEach(countUp);
+            io.unobserve(e.target);
+        });
+    }, { threshold: 0.15 });
+    document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
+    document.querySelectorAll('[data-count]').forEach((el) => { if (!el.closest('[data-reveal]')) io.observe(el); });
+} else {
+    document.querySelectorAll('[data-reveal]').forEach((el) => el.classList.add('is-visible'));
+}

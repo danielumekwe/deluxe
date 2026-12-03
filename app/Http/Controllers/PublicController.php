@@ -6,7 +6,9 @@ use App\Enums\ParcelStatus;
 use App\Models\Branch;
 use App\Models\Inquiry;
 use App\Models\Parcel;
+use App\Models\Merchant;
 use App\Models\Setting;
+use App\Support\Site;
 use Illuminate\Http\Request;
 
 class PublicController extends Controller
@@ -15,11 +17,49 @@ class PublicController extends Controller
     {
         return view('public.home', [
             'branches' => Branch::where('is_active', true)->orderBy('name')->get(),
-            'delivered' => Parcel::where('status', ParcelStatus::Delivered)->count(),
+            'stats' => $this->stats(),
             'baseCharge' => (float) Setting::get('delivery_base_charge'),
             'perKg' => (float) Setting::get('delivery_per_kg'),
             'includedKg' => (float) Setting::get('delivery_included_kg'),
         ]);
+    }
+
+    public function about()
+    {
+        return view('public.about', ['stats' => $this->stats()]);
+    }
+
+    public function services()
+    {
+        return view('public.services', ['services' => Site::services()]);
+    }
+
+    public function service(string $slug)
+    {
+        $services = Site::services();
+        abort_unless(isset($services[$slug]), 404);
+
+        return view('public.service', ['slug' => $slug, 'service' => $services[$slug], 'services' => $services]);
+    }
+
+    public function contactPage()
+    {
+        return view('public.contact', ['branches' => Branch::where('is_active', true)->orderBy('name')->get()]);
+    }
+
+    /** Headline figures shown on the website. */
+    private function stats(): array
+    {
+        return [
+            'delivered' => Parcel::where('status', ParcelStatus::Delivered)->count(),
+            'merchants' => Merchant::where('is_active', true)->count(),
+            'branches' => Branch::where('is_active', true)->count(),
+            'rate' => (function () {
+                $done = Parcel::whereIn('status', [ParcelStatus::Delivered, ParcelStatus::Returned])->count();
+
+                return $done ? round(Parcel::where('status', ParcelStatus::Delivered)->count() / $done * 100) : 99;
+            })(),
+        ];
     }
 
     public function search(Request $request)
@@ -48,6 +88,6 @@ class PublicController extends Controller
             'message' => ['required', 'string', 'max:3000'],
         ]));
 
-        return redirect(route('home').'#contact')->with('success', 'Thanks! Our team will get back to you shortly.');
+        return back()->with('success', 'Thanks! Our team will get back to you shortly.');
     }
 }

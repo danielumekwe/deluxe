@@ -13,6 +13,10 @@ use Illuminate\Support\Facades\Route;
 
 // Website / landing page
 Route::get('/', [PublicController::class, 'home'])->name('home');
+Route::get('/about', [PublicController::class, 'about'])->name('about');
+Route::get('/services', [PublicController::class, 'services'])->name('services');
+Route::get('/services/{slug}', [PublicController::class, 'service'])->name('services.show');
+Route::get('/contact', [PublicController::class, 'contactPage'])->name('contact.page');
 Route::get('/track', [PublicController::class, 'search'])->name('track');
 Route::get('/track/{code}', [PublicController::class, 'track'])->name('track.show');
 Route::post('/contact', [PublicController::class, 'contact'])->middleware('throttle:5,1')->name('contact');

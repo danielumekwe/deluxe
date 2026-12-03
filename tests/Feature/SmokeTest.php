@@ -23,9 +23,17 @@ class SmokeTest extends TestCase
     public function test_public_pages_render(): void
     {
         $parcel = Parcel::first();
-        foreach (['/', '/login', '/track', '/track/'.$parcel->tracking_code, '/track/NOPE'] as $url) {
+        foreach (['/', '/about', '/services', '/services/air-freight', '/services/sea-freight', '/services/warehousing', '/services/land-freight', '/contact', '/login', '/track', '/track/'.$parcel->tracking_code, '/track/NOPE'] as $url) {
             $this->get($url)->assertOk();
         }
+    }
+
+    public function test_unknown_service_is_404_and_contact_form_saves_inquiry(): void
+    {
+        $this->get('/services/space-freight')->assertNotFound();
+        $this->from('/contact')->post('/contact', ['name' => 'A', 'email' => 'a@b.test', 'subject' => 'Sea Freight', 'message' => 'Quote please'])
+            ->assertRedirect('/contact')->assertSessionHas('success');
+        $this->assertDatabaseHas('inquiries', ['subject' => 'Sea Freight']);
     }
 
     public static function roles(): array

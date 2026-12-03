@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased]: WhatsApp Cloud API and integration hardening
+
+### Added
+
+- **WhatsApp Business Platform (Cloud API)** notifications through the official Graph API.
+  - Settings: Phone Number ID, Business Account ID, access token, app secret, webhook verify token, API version. Tokens are encrypted and masked.
+  - Test connection (phone number details) and send a test template message.
+  - Message templates: sync from WhatsApp Manager, or record them manually as "not verified". Templates needing header or button parameters are flagged as not usable.
+  - Each notification event can be mapped to an approved template, with app variables filling its parameters. Editing the mapping never edits or approves anything at WhatsApp.
+  - Webhook `GET/POST /webhooks/whatsapp`: verification handshake, `X-Hub-Signature-256` check with the app secret (unsigned requests are refused), and status updates. *Delivered* is only recorded when WhatsApp reports it, and a status never moves backwards.
+- WhatsApp channel in the notification engine, the Integration Logs and retries. Error codes are classified (throttling and temporary errors retried; token, template and recipient errors rejected).
+- `delivered_at` on log entries.
+
+### Changed
+
+- Automatic retries now use exponential backoff: 1, 4 and 16 minutes (4 attempts).
+- "Communication Logs" is now **Integration Logs**; "WhatsApp Contact" is now **WhatsApp**, which holds both the Cloud API and the click-to-chat button.
+- Line breaks are refused in the sender name, the email subject template and chat names (header-injection protection). Rendered subjects are stripped of line breaks, and custom SMS API headers are stripped of control characters.
+
 ## [Unreleased]: Communication & Customer Support module
 
 ### Added

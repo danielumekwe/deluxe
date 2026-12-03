@@ -11,6 +11,7 @@ use App\Http\Controllers\PayoutController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use Illuminate\Support\Facades\Route;
 
 // Website / landing page
@@ -22,6 +23,10 @@ Route::get('/contact', [PublicController::class, 'contactPage'])->name('contact.
 Route::get('/track', [PublicController::class, 'search'])->name('track');
 Route::get('/track/{code}', [PublicController::class, 'track'])->name('track.show');
 Route::post('/contact', [PublicController::class, 'contact'])->middleware('throttle:5,1')->name('contact');
+
+// WhatsApp Cloud API webhook (verification + signed status updates)
+Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->middleware('throttle:30,1')->name('webhooks.whatsapp.verify');
+Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])->middleware('throttle:600,1')->name('webhooks.whatsapp');
 
 // Website live chat (guest; conversation access by secret token header)
 Route::prefix('chat')->name('chat.')->group(function () {
@@ -99,6 +104,12 @@ Route::middleware(['auth', 'active'])->group(function () {
 
             Route::get('whatsapp', [Comm\WhatsAppSettingsController::class, 'edit'])->name('whatsapp.edit');
             Route::put('whatsapp', [Comm\WhatsAppSettingsController::class, 'update'])->name('whatsapp.update');
+            Route::put('whatsapp/api', [Comm\WhatsAppSettingsController::class, 'updateApi'])->name('whatsapp.api.update');
+            Route::post('whatsapp/api/test-connection', [Comm\WhatsAppSettingsController::class, 'testConnection'])->middleware('throttle:10,1')->name('whatsapp.test-connection');
+            Route::post('whatsapp/api/send-test', [Comm\WhatsAppSettingsController::class, 'sendTest'])->middleware('throttle:5,1')->name('whatsapp.send-test');
+            Route::post('whatsapp/templates/sync', [Comm\WhatsAppSettingsController::class, 'syncTemplates'])->middleware('throttle:10,1')->name('whatsapp.templates.sync');
+            Route::post('whatsapp/templates', [Comm\WhatsAppSettingsController::class, 'storeTemplate'])->name('whatsapp.templates.store');
+            Route::delete('whatsapp/templates/{whatsappTemplate}', [Comm\WhatsAppSettingsController::class, 'destroyTemplate'])->name('whatsapp.templates.destroy');
 
             Route::get('chat', [Comm\ChatInboxController::class, 'index'])->name('chat.index');
             Route::get('chat/unread', [Comm\ChatInboxController::class, 'unread'])->name('chat.unread');

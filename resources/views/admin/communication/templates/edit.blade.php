@@ -48,6 +48,31 @@
                 <p class="text-xs text-slate-500" data-sms-counter></p>
             </div>
 
+            <div class="space-y-4 border-t border-slate-100 pt-6" data-wa-section
+                 data-wa-templates="{{ json_encode($waTemplates->map(fn ($t) => ['id' => $t->id, 'label' => $t->label(), 'body' => $t->body, 'placeholders' => $t->placeholders(), 'usable' => $t->usable(), 'status' => $t->statusLabel()])->values()) }}"
+                 data-wa-variables="{{ json_encode(array_map(fn ($v) => $v[0], \App\Services\Communication\Notifications\NotificationEvents::VARIABLES)) }}"
+                 data-wa-samples="{{ json_encode(\App\Services\Communication\Notifications\TemplateRenderer::sampleVariables()) }}"
+                 data-wa-selected="{{ json_encode(old('whatsapp_parameters', $template->whatsapp_parameters ?? [])) }}">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 class="font-semibold text-ink-900">WhatsApp</h2>
+                        <p class="text-xs text-slate-500">WhatsApp notifications must use a template <strong>approved in WhatsApp Manager</strong>. Here you only choose which approved template to send and which information fills its parameters; changing this does not edit or approve anything at WhatsApp.</p>
+                    </div>
+                    <x-admin.toggle name="whatsapp_enabled" label="Send WhatsApp" :checked="$template->whatsapp_enabled" />
+                </div>
+                @if ($waTemplates->isEmpty())
+                    <p class="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-amber-200">No WhatsApp templates yet. <a href="{{ route('admin.comm.whatsapp.edit') }}" class="font-semibold underline">Sync or add templates</a> in WhatsApp Settings first.</p>
+                @endif
+                <x-form.select name="whatsapp_template_id" label="Approved WhatsApp template" :options="$waTemplates->mapWithKeys(fn ($t) => [$t->id => $t->label().($t->usable() ? '' : ' — '.$t->statusLabel())])->all()" :value="$template->whatsapp_template_id" placeholder="None" data-wa-template />
+                <div data-wa-params class="grid gap-3 sm:grid-cols-2"></div>
+                @error('whatsapp_parameters')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                @error('whatsapp_parameters.*')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                <div data-wa-preview-wrap class="hidden">
+                    <p class="text-xs font-semibold text-slate-500">Preview with sample data (approved wording from WhatsApp)</p>
+                    <p data-wa-preview class="mt-2 whitespace-pre-line rounded-2xl rounded-tl-sm bg-[#dcf8c6] px-3 py-2 text-sm text-slate-800"></p>
+                </div>
+            </div>
+
             <p data-unknown-vars class="hidden rounded-lg bg-rose-50 p-3 text-xs text-rose-800 ring-1 ring-rose-200"></p>
             <button class="btn-primary">Save template</button>
         </form>

@@ -11,15 +11,25 @@ class NotificationLog extends Model
 {
     public const STATUSES = ['queued' => 'Queued', 'sending' => 'Sending', 'accepted' => 'Accepted', 'delivered' => 'Delivered', 'failed' => 'Failed', 'rejected' => 'Rejected'];
 
-    protected $fillable = ['parcel_id', 'channel', 'event', 'provider', 'provider_message_id', 'recipient', 'subject', 'message', 'status', 'attempts', 'error', 'response', 'dedupe_key', 'sent_at'];
+    protected $fillable = ['parcel_id', 'channel', 'event', 'provider', 'provider_message_id', 'recipient', 'subject', 'message', 'status', 'attempts', 'error', 'response', 'dedupe_key', 'sent_at', 'delivered_at'];
 
-    protected $casts = ['sent_at' => 'datetime', 'attempts' => 'integer'];
+    protected $casts = ['sent_at' => 'datetime', 'delivered_at' => 'datetime', 'attempts' => 'integer'];
 
     protected $hidden = ['dedupe_key'];
 
     public function parcel(): BelongsTo
     {
         return $this->belongsTo(Parcel::class);
+    }
+
+    /** Readable message text (WhatsApp rows store the template parameters as JSON). */
+    public function displayMessage(): ?string
+    {
+        if ($this->channel === 'whatsapp' && $this->message) {
+            return json_decode($this->message, true)['text'] ?? null;
+        }
+
+        return $this->message;
     }
 
     public function canRetry(): bool

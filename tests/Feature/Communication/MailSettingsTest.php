@@ -85,6 +85,14 @@ class MailSettingsTest extends TestCase
             ->assertSessionHasErrors(['mail_host', 'mail_from_address']);
     }
 
+    public function test_header_injection_is_rejected(): void
+    {
+        $this->save(['mail_from_name' => "Delix\r\nBcc: victim@example.com"])->assertSessionHasErrors('mail_from_name');
+        $this->actingAs($this->admin)->put('/admin/communication/templates/delivered', [
+            'recipients' => 'recipient', 'email_subject' => "Hi\nBcc: x@y.z", 'email_body' => '<p>x</p>', 'sms_body' => 'x',
+        ])->assertSessionHasErrors('email_subject');
+    }
+
     public function test_connection_test_uses_the_transport_and_records_the_result(): void
     {
         $this->save();

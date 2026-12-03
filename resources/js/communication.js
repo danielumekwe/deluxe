@@ -413,3 +413,48 @@ if (tplForm) {
     tplForm.addEventListener('submit', syncToSource);
     preview();
 }
+
+/* ---------- Admin: WhatsApp template mapping on the notification template editor ---------- */
+const waSection = document.querySelector('[data-wa-section]');
+if (waSection) {
+    const templates = JSON.parse(waSection.dataset.waTemplates);
+    const variables = JSON.parse(waSection.dataset.waVariables);
+    const samples = JSON.parse(waSection.dataset.waSamples);
+    let selected = JSON.parse(waSection.dataset.waSelected) || [];
+    const select = waSection.querySelector('[data-wa-template]');
+    const params = waSection.querySelector('[data-wa-params]');
+    const previewWrap = waSection.querySelector('[data-wa-preview-wrap]');
+    const preview = waSection.querySelector('[data-wa-preview]');
+
+    const renderPreview = (tpl) => {
+        const values = [...params.querySelectorAll('select')].map((s) => samples[s.value] ?? '');
+        const map = Object.fromEntries(tpl.placeholders.map((p, i) => [p, values[i] ?? '']));
+        preview.textContent = tpl.body
+            ? tpl.body.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (m, k) => (k in map ? map[k] : m))
+            : `${tpl.label}: ${values.join(' | ') || '(no parameters)'}`;
+        previewWrap.classList.remove('hidden');
+    };
+    const render = () => {
+        const tpl = templates.find((t) => String(t.id) === select.value);
+        params.replaceChildren();
+        previewWrap.classList.add('hidden');
+        if (!tpl) return;
+        tpl.placeholders.forEach((ph, i) => {
+            const label = document.createElement('label');
+            label.className = 'text-xs text-slate-600';
+            label.textContent = `Parameter {{${ph}}}`;
+            const s = document.createElement('select');
+            s.name = 'whatsapp_parameters[]';
+            s.className = 'input mt-1';
+            Object.entries(variables).forEach(([key, desc]) => s.add(new Option(`{{${key}}}: ${desc}`, key)));
+            const defaults = ['recipient_name', 'tracking_number', 'current_status', 'tracking_url', 'estimated_delivery', 'support_phone'];
+            s.value = selected[i] && selected[i] in variables ? selected[i] : defaults[i] ?? 'tracking_number';
+            s.addEventListener('change', () => renderPreview(tpl));
+            label.append(s);
+            params.append(label);
+        });
+        renderPreview(tpl);
+    };
+    select.addEventListener('change', () => { selected = []; render(); });
+    render();
+}

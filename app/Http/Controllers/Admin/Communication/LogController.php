@@ -20,7 +20,7 @@ class LogController extends Controller
             'logs' => $logs,
             'providers' => NotificationLog::whereNotNull('provider')->distinct()->orderBy('provider')->pluck('provider'),
             'retryable' => $this->filtered($request)->whereIn('status', ['failed', 'rejected'])->whereNotNull('message')->where('event', '!=', 'test')->count(),
-            'smsLabels' => array_map(fn ($p) => $p['label'], SmsManager::PROVIDERS),
+            'smsLabels' => array_map(fn ($p) => $p['label'], SmsManager::PROVIDERS) + ['whatsapp' => 'WhatsApp Cloud API'],
         ]);
     }
 
@@ -58,7 +58,7 @@ class LogController extends Controller
     private function filtered(Request $request): Builder
     {
         return NotificationLog::query()
-            ->when(in_array($request->query('channel'), ['email', 'sms'], true), fn ($q) => $q->where('channel', $request->query('channel')))
+            ->when(in_array($request->query('channel'), ['email', 'sms', 'whatsapp'], true), fn ($q) => $q->where('channel', $request->query('channel')))
             ->when(array_key_exists((string) $request->query('status'), NotificationLog::STATUSES), fn ($q) => $q->where('status', $request->query('status')))
             ->when($request->filled('provider'), fn ($q) => $q->where('provider', $request->query('provider')))
             ->when($request->filled('recipient'), fn ($q) => $q->where('recipient', 'like', '%'.trim($request->query('recipient')).'%'))

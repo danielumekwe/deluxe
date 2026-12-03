@@ -21,12 +21,12 @@ Delix is a Laravel application for courier and logistics companies. It includes 
 - **Communication & Integrations** (admin):
   - Email / SMTP settings with test connection and test email
   - SMS gateway: Termii, Africa's Talking, Twilio, Vonage, or a custom HTTP API
-  - WhatsApp contact button (a click-to-chat link only)
+  - WhatsApp: official Cloud API notifications using approved templates, with signed delivery-status webhooks, plus a website click-to-chat button
   - Website live chat with an admin inbox; works on shared hosting through polling
-  - Notification templates for 12 parcel events, using email and SMS, with a visual editor and preview
-  - Communication logs with filters and retry
+  - Notification templates for 12 parcel events, using email, SMS and WhatsApp, with a visual editor and preview
+  - Integration logs with filters and retry
 
-Email and SMS are optional. With neither configured, the system works normally and simply sends nothing.
+Email, SMS and WhatsApp are optional. With none configured, the system works normally and simply sends nothing.
 
 ## Quick start (local)
 
@@ -53,7 +53,7 @@ Demo accounts (password `password`):
 | --- | --- |
 | [INSTALLATION.md](INSTALLATION.md) | Server requirements, production install, cron/queue, shared hosting |
 | [USER_GUIDE.md](USER_GUIDE.md) | How to use each panel and set up email, SMS, WhatsApp, live chat and templates |
-| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Live chat HTTP endpoints, SMS provider integration, custom HTTP API mapping, adding a provider |
+| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Live chat endpoints, WhatsApp webhook, SMS and WhatsApp integrations, custom HTTP API mapping, adding a provider |
 | [PROJECT_STATUS.md](PROJECT_STATUS.md) | What is complete, test coverage, known limitations |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 
@@ -71,4 +71,4 @@ Demo accounts (password `password`):
 php artisan test
 ```
 
-All external services are mocked (`Http::fake`, `Mail::fake`), so tests never send real email or SMS.
+All external services are mocked (`Http::fake`, `Mail::fake`), so tests never send real email, SMS or WhatsApp messages.

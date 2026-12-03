@@ -14,16 +14,17 @@ _Last updated: 2026-12-03_
 | Dashboard and reports | Complete |
 | Email / SMTP settings, connection test, test email | Complete |
 | SMS gateway: Termii, Africa's Talking, Twilio, Vonage, Custom HTTP API | Complete. Request/response handling is verified against mocked API responses; real sends need your credentials. |
+| WhatsApp Cloud API: approved-template notifications, template sync, event mapping, signed status webhook | Complete. Verified against mocked Graph API responses; real sends need your Meta app and approved templates. |
 | WhatsApp click-to-chat button | Complete |
 | Website live chat widget and admin inbox | Complete |
-| Notification automation (12 events, email + SMS, queued, de-duplicated, retries) | Complete |
+| Notification automation (12 events, email + SMS + WhatsApp, queued, de-duplicated, exponential-backoff retries) | Complete |
 | Notification template editor (visual/HTML, variables, preview, restore) | Complete |
-| Communication logs (filters, retry, details) | Complete |
+| Integration logs (filters, retry, details, webhook-confirmed delivery for WhatsApp) | Complete |
 | Integration audit log | Complete |
 
 ## Tests
 
-`php artisan test`: **80 tests pass**.
+`php artisan test`: **94 tests pass**.
 
 | Suite | Covers |
 | --- | --- |
@@ -34,29 +35,35 @@ _Last updated: 2026-12-03_
 | `Communication/WhatsAppTest` | Link encoding, public-only display, hidden when disabled/invalid, number validation |
 | `Communication/LiveChatTest` | Token hashing, conversation privacy, validation/honeypot/link limits, rate limiting, admin reply/unread, resolve/reopen/delete, working hours, retention prune |
 | `Communication/NotificationTest` | Event mapping (origin/destination facility), recipients, HTML escaping, de-duplication, queueing, outage does not block status updates, retry, invalid phone handling |
+| `Communication/WhatsAppCloudTest` | Token encryption/masking, settings validation, template send payload, unapproved/mismatched templates refused, error classification and token scrubbing, connection test, template sync, webhook handshake, signature validation, forward-only status updates, event mapping + de-duplication + retry, admin-only access |
 | `Communication/TemplateEditorTest` | Event list, toggles, unknown-variable validation, HTML sanitising, preview, restore default |
 
-No test contacts a real email or SMS service. `Http::preventStrayRequests()` fails any test that tries.
+No test contacts a real email, SMS or WhatsApp service. `Http::preventStrayRequests()` fails any test that tries.
 
 ## Needs your input before going live
 
 - **SMTP credentials** for your mail provider, and a verified sender domain (SPF/DKIM).
 - **SMS provider account**: API key/credentials, and an **approved sender ID** where the provider or country requires one. Termii and most Nigerian routes require registration.
+- **WhatsApp Business Platform**: a Meta app with WhatsApp, a registered phone number, a permanent System User token, the app secret, and **message templates approved in WhatsApp Manager**. Set the webhook callback URL and verify token in Meta and subscribe to the `messages` field.
 - **WhatsApp number** for the click-to-chat button.
 - **Cron entry** for `schedule:run` (see INSTALLATION.md).
 
 ## Known limitations
 
-- **No delivery reports.**
-  - The system records **Accepted** when a provider or mail server takes a message.
-  - **Delivered** is reserved for confirmed delivery. That needs provider delivery-report webhooks, which are not implemented, so messages never reach "Delivered".
+- **Delivery reports.**
+  - **WhatsApp:** *Delivered* is recorded from signed webhooks.
+  - **Email and SMS:** these stop at **Accepted**. SMS delivery-report webhooks (Termii, Africa's Talking, Twilio, Vonage) are not implemented.
 - **Provider APIs not exercised live.**
   - Provider integrations follow each provider's documented API and are tested against mocked responses.
   - They have not been run against live accounts in this environment.
   - Send a test SMS after configuring.
 - **Custom HTTP API connection test.** This only checks that the endpoint answers and accepts the credentials, using a HEAD request. Use "Send test SMS" to confirm message acceptance.
-- **Live chat uses polling** (default every 5 s), not push. Replies appear within one polling interval.
+- **Live chat uses polling** (default every 5 s), not push. Replies appear within one polling interval. Laravel Reverb was considered and not added: it needs a long-running process that shared hosting does not allow, and polling meets the requirement.
 - **Desktop alerts.** New-chat notifications for admins are an unread badge, a tab-title counter, and optional browser notifications. There is no email or SMS alert for new chats.
 - **Message content in logs.** The rendered notification text is kept in the communication log so failed messages can be retried. Credentials are never stored in logs, and provider responses are summarised with credential fields redacted.
-- **WhatsApp is a contact link only** by design. There are no automated WhatsApp messages, templates, webhooks or delivery tracking.
+- **WhatsApp templates.**
+  - Only body parameters are sent. Templates whose header (media or text variable) or buttons need parameters are marked not usable.
+  - Templates cannot be created or submitted for approval from this app; that is done in WhatsApp Manager.
+  - Incoming customer WhatsApp messages are not stored or answered here.
+- **WhatsApp test messages.** Webhook statuses update test messages too, but test rows are not retryable.
 - **Sync queue.** With `QUEUE_CONNECTION=sync`, failed messages are not retried automatically; use Retry in the logs.

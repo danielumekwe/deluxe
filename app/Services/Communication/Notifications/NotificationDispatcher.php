@@ -10,11 +10,12 @@ use App\Models\ParcelEvent;
 use App\Models\Setting;
 use App\Services\Communication\MailSettings;
 use App\Services\Communication\Sms\SmsManager;
+use App\Services\Communication\WhatsApp\WhatsAppCloud;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Throwable;
 
 /**
- * Turns a parcel event into queued email/SMS messages. Each message is logged first
+ * Turns a parcel event into queued email, SMS and WhatsApp messages. Each message is logged first
  * (status "queued") with a de-duplication key, then sent by a queued job after the
  * database transaction commits, so status updates are never slowed down by providers.
  */
@@ -37,7 +38,8 @@ class NotificationDispatcher
         $template = NotificationTemplate::forEvent($event);
         $email = $template->email_enabled && MailSettings::enabled();
         $sms = $template->sms_enabled && SmsManager::enabled();
-        if (! $email && ! $sms) {
+        $wa = $template->whatsapp_enabled && WhatsAppCloud::enabled() && $template->whatsappProblem() === null;
+        if (! $email && ! $sms && ! $wa) {
             return;
         }
 
@@ -45,7 +47,8 @@ class NotificationDispatcher
         foreach ($this->recipients($parcel, $template->recipients) as $who) {
             if ($email && $who['email'] && filter_var($who['email'], FILTER_VALIDATE_EMAIL)) {
                 $this->log($parcel, $event, $parcelEvent, 'email', strtolower($who['email']), [
-                    'subject' => mb_substr(TemplateRenderer::render($template->email_subject, $vars), 0, 255),
+                    // No line breaks in headers, whatever the parcel data contains.
+                    'subject' => mb_substr(preg_replace('/[\r\n]+/', ' ', TemplateRenderer::render($template->email_subject, $vars)), 0, 255),
                     'message' => TemplateRenderer::render($template->email_body, $vars, html: true),
                     'provider' => Setting::get('mail_driver'),
                 ]);
@@ -55,6 +58,17 @@ class NotificationDispatcher
                 $this->log($parcel, $event, $parcelEvent, 'sms', $to ?? $who['phone'], [
                     'message' => TemplateRenderer::render($template->sms_body, $vars),
                     'provider' => Setting::get('sms_provider'),
+                ], $to ? null : 'Invalid phone number; not sent.');
+            }
+            if ($wa && $who['phone']) {
+                $to = WhatsAppCloud::normalize($who['phone']);
+                $waTemplate = $template->whatsappTemplate;
+                $values = array_map(fn ($var) => (string) ($vars[$var] ?? ''), $template->whatsapp_parameters ?? []);
+                $this->log($parcel, $event, $parcelEvent, 'whatsapp', $to ?? $who['phone'], [
+                    'subject' => mb_substr($waTemplate->label(), 0, 255),
+                    // Template + parameter values are kept so the message can be retried as sent.
+                    'message' => json_encode(['template_id' => $waTemplate->id, 'values' => $values, 'text' => $waTemplate->render($values)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'provider' => 'whatsapp',
                 ], $to ? null : 'Invalid phone number; not sent.');
             }
         }

@@ -49,6 +49,12 @@ class Setting extends Model
         'whatsapp_position' => 'bottom-right',
         'whatsapp_availability' => '',
 
+        // WhatsApp Business Platform (Cloud API)
+        'whatsapp_api_enabled' => '0',
+        'whatsapp_api_phone_number_id' => '',
+        'whatsapp_api_business_account_id' => '',
+        'whatsapp_api_version' => 'v21.0',
+
         // Live chat
         'chat_enabled' => '0',
         'chat_welcome' => 'Hi there! How can we help you today?',
@@ -73,6 +79,7 @@ class Setting extends Model
         'mail_password',
         'sms_termii_api_key', 'sms_africastalking_api_key', 'sms_twilio_auth_token',
         'sms_vonage_api_secret', 'sms_custom_api_key',
+        'whatsapp_api_access_token', 'whatsapp_api_app_secret', 'whatsapp_api_verify_token',
     ];
 
     public $timestamps = false;

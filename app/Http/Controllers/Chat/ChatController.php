@@ -22,7 +22,7 @@ class ChatController extends Controller
         $this->rejectBots($request);
 
         $data = $request->validate([
-            'name' => [Setting::bool('chat_require_name') ? 'required' : 'nullable', 'string', 'max:100'],
+            'name' => [Setting::bool('chat_require_name') ? 'required' : 'nullable', 'string', 'max:100', 'not_regex:/[\r\n<>]/'],
             'email' => [Setting::bool('chat_require_email') ? 'required' : 'nullable', 'email', 'max:150'],
             'phone' => [Setting::bool('chat_require_phone') ? 'required' : 'nullable', 'string', 'max:30', 'regex:/^[0-9+\s().\-]{7,30}$/'],
             'message' => ['required', 'string', 'max:2000'],

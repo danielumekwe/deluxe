@@ -1,5 +1,5 @@
-<x-layouts.app title="Communication Logs">
-    <x-page-header title="Communication logs" subtitle="Every notification email and SMS, with the provider's response. Accepted means the provider took the message; it is not proof of delivery.">
+<x-layouts.app title="Integration Logs">
+    <x-page-header title="Integration logs" subtitle="Every notification email, SMS and WhatsApp message, with the provider's response. Accepted means the provider took the message; it is not proof of delivery. Delivered is shown only when the provider confirms it (WhatsApp webhooks).">
         <x-slot:actions>
             @if ($retryable)
                 <form method="POST" action="{{ route('admin.comm.logs.retry-failed', request()->query()) }}" data-confirm="Queue {{ min($retryable, 200) }} failed/rejected notification(s) for another attempt?">
@@ -10,7 +10,7 @@
     </x-page-header>
 
     <form method="GET" class="card mb-6 grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-7">
-        <x-form.select name="channel" :options="['email' => 'Email', 'sms' => 'SMS']" :value="request('channel')" placeholder="All channels" />
+        <x-form.select name="channel" :options="['email' => 'Email', 'sms' => 'SMS', 'whatsapp' => 'WhatsApp']" :value="request('channel')" placeholder="All channels" />
         <x-form.select name="status" :options="\App\Models\NotificationLog::STATUSES" :value="request('status')" placeholder="All statuses" />
         <x-form.select name="provider" :options="$providers->mapWithKeys(fn ($p) => [$p => $smsLabels[$p] ?? strtoupper($p)])->all()" :value="request('provider')" placeholder="All providers" />
         <x-form.input name="recipient" :value="request('recipient')" placeholder="Recipient" />
@@ -28,7 +28,7 @@
                 @forelse ($logs as $log)
                     <tr class="align-top">
                         <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500" title="{{ $log->created_at }}">{{ $log->created_at->format('M j, g:i A') }}</td>
-                        <td class="px-4 py-3 text-xs font-semibold uppercase text-slate-600">{{ $log->channel }}</td>
+                        <td class="px-4 py-3 text-xs font-semibold uppercase text-slate-600">{{ $log->channel === 'whatsapp' ? 'WhatsApp' : $log->channel }}</td>
                         <td class="px-4 py-3 text-slate-700">{{ $log->recipient }}</td>
                         <td class="px-4 py-3">
                             <p class="text-slate-700">{{ $log->eventLabel() }}</p>
@@ -48,7 +48,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="px-4 py-10 text-center text-slate-500">No notifications{{ request()->query() ? ' match these filters' : ' have been sent yet. Configure Email or SMS and enable templates to start' }}.</td></tr>
+                    <tr><td colspan="8" class="px-4 py-10 text-center text-slate-500">No notifications{{ request()->query() ? ' match these filters' : ' have been sent yet. Configure Email, SMS or WhatsApp and enable templates to start' }}.</td></tr>
                 @endforelse
             </tbody>
         </table>

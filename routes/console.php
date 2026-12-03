@@ -10,7 +10,7 @@ Artisan::command('inspire', function () {
 
 // Shared-hosting friendly: one cron entry (`* * * * * php artisan schedule:run`) runs everything.
 // Sends queued notification email/SMS without a permanent queue worker or Supervisor.
-Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')->everyMinute()->withoutOverlapping()->runInBackground();
+Schedule::command('queue:work --stop-when-empty --tries=4 --max-time=50')->everyMinute()->withoutOverlapping()->runInBackground();
 
 // Live chat retention.
 Schedule::command('chat:prune')->daily();

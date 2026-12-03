@@ -32,12 +32,15 @@ class TemplateEditorTest extends TestCase
     public function test_lists_every_event_with_channel_toggles(): void
     {
         $this->actingAs($this->admin)->get('/admin/communication/templates')->assertOk()
-            ->assertSee('Arrived at origin facility')->assertSee('Departed origin facility')->assertSee('Delivery failed')->assertDontSee('WhatsApp</td>', false);
+            ->assertSee('Arrived at origin facility')->assertSee('Departed origin facility')->assertSee('Delivery failed');
         $this->assertSame(12, NotificationTemplate::count());
 
         $this->actingAs($this->admin)->patch('/admin/communication/templates/picked_up/toggle', ['channel' => 'sms']);
         $this->assertTrue(NotificationTemplate::forEvent('picked_up')->sms_enabled);
-        $this->actingAs($this->admin)->patch('/admin/communication/templates/picked_up/toggle', ['channel' => 'whatsapp'])->assertSessionHasErrors('channel');
+        $this->actingAs($this->admin)->patch('/admin/communication/templates/picked_up/toggle', ['channel' => 'fax'])->assertSessionHasErrors('channel');
+        // WhatsApp cannot be switched on before an approved template is mapped.
+        $this->actingAs($this->admin)->patch('/admin/communication/templates/picked_up/toggle', ['channel' => 'whatsapp'])->assertSessionHas('error');
+        $this->assertFalse(NotificationTemplate::forEvent('picked_up')->whatsapp_enabled);
     }
 
     public function test_unknown_variables_are_rejected(): void

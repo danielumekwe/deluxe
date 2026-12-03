@@ -117,7 +117,7 @@ class CustomHttpProvider extends HttpProvider
             }
             [$name, $value] = array_map('trim', explode(':', $line, 2));
             if (preg_match('/^[A-Za-z0-9-]{1,60}$/', $name) && ! in_array(strtolower($name), ['host', 'content-length'], true)) {
-                $headers[$name] = str_replace(["\r", "\n"], '', $value);
+                $headers[$name] = mb_substr(str_replace(["\r", "\n", "\0"], '', $value), 0, 500);
             }
         }
 

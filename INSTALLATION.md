@@ -68,13 +68,13 @@ Add **one** cron entry. This works on any host, including cPanel and shared host
 
 The scheduler (`routes/console.php`) then:
 
-- runs `queue:work --stop-when-empty` every minute, which sends queued notifications and retries failed ones (after about 1 and 5 minutes);
+- runs `queue:work --stop-when-empty` every minute, which sends queued notifications and retries failed ones with exponential backoff (about 1, 4 and 16 minutes);
 - runs `chat:prune` daily, which deletes resolved chats older than the retention period.
 
 On a VPS you may instead run a permanent worker under Supervisor/systemd:
 
 ```bash
-php artisan queue:work --tries=3 --max-time=3600
+php artisan queue:work --tries=4 --max-time=3600
 ```
 
 With `QUEUE_CONNECTION=sync`, messages are sent during the request. This is fine for testing, but status updates then wait for the provider, and failures are not retried automatically (use **Retry** in Communication Logs).
@@ -86,7 +86,8 @@ The chat widget polls the server every few seconds (configurable, 3–60 s). The
 ## Outgoing connections
 
 - SMTP needs outbound access to your mail server's port (587 or 465). Some shared hosts block these ports; use the host's own mail server in that case.
-- SMS providers need outbound HTTPS (443).
+- SMS providers and WhatsApp (`graph.facebook.com`) need outbound HTTPS (443).
+- The WhatsApp webhook `https://your-domain.com/webhooks/whatsapp` must be reachable from the internet over HTTPS with a valid certificate.
 
 ## Troubleshooting
 
@@ -98,4 +99,7 @@ The chat widget polls the server every few seconds (configurable, 3–60 s). The
 | SMS "rejected" | Sender ID not approved, insufficient balance, or a DND number on Termii's generic route. Read the error in Communication Logs. |
 | Notifications stay "Queued" | The cron entry or queue worker is not running. Run `php artisan queue:work --stop-when-empty` manually to test. |
 | Credentials show as "Not set" after a move | `APP_KEY` changed. Re-enter the credentials. |
+| WhatsApp "(#190)" / token expired | Use a permanent System User token, not the 24-hour temporary token. |
+| WhatsApp "(#132001)" template does not exist | The name or language does not match WhatsApp Manager exactly. Sync templates again. |
+| WhatsApp stays "Accepted" | The webhook is not set up or the app secret is wrong (webhook returns 403). Check the callback URL, verify token and `messages` subscription. |
 | WhatsApp button not visible | Disabled, or the number is invalid. The settings page shows the reason. |

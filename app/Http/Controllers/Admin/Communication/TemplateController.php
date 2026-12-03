@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\TemplatedMail;
 use App\Models\IntegrationAudit;
 use App\Models\NotificationTemplate;
+use App\Models\WhatsAppTemplate;
 use App\Services\Communication\Notifications\NotificationEvents;
 use App\Services\Communication\Notifications\TemplateRenderer;
 use App\Services\Communication\Sms\SmsManager;
@@ -23,13 +24,16 @@ class TemplateController extends Controller
         $order = array_keys(NotificationEvents::definitions());
 
         return view('admin.communication.templates.index', [
-            'templates' => NotificationTemplate::all()->sortBy(fn ($t) => array_search($t->event, $order, true))->values(),
+            'templates' => NotificationTemplate::with('whatsappTemplate')->get()->sortBy(fn ($t) => array_search($t->event, $order, true))->values(),
         ]);
     }
 
     public function edit(NotificationTemplate $template)
     {
-        return view('admin.communication.templates.edit', ['template' => $template]);
+        return view('admin.communication.templates.edit', [
+            'template' => $template,
+            'waTemplates' => WhatsAppTemplate::orderBy('name')->get(),
+        ]);
     }
 
     public function update(Request $request, NotificationTemplate $template)
@@ -37,8 +41,11 @@ class TemplateController extends Controller
         $data = $this->validated($request);
         $data['email_enabled'] = $request->boolean('email_enabled');
         $data['sms_enabled'] = $request->boolean('sms_enabled');
+        $data['whatsapp_enabled'] = $request->boolean('whatsapp_enabled');
+        $data += $this->whatsappMapping($request);
 
-        $changed = array_keys(array_diff_assoc(array_map('strval', $data), array_map('strval', $template->only(array_keys($data)))));
+        $flat = fn (array $a) => array_map(fn ($v) => is_array($v) ? json_encode($v) : (string) $v, $a);
+        $changed = array_keys(array_diff_assoc($flat($data), $flat($template->only(array_keys($data)))));
         $template->update($data);
         IntegrationAudit::record('templates', 'updated', [$template->event.': '.(implode(', ', $changed) ?: 'no changes')]);
 
@@ -80,12 +87,42 @@ class TemplateController extends Controller
 
     public function toggle(Request $request, NotificationTemplate $template)
     {
-        $channel = $request->validate(['channel' => ['required', Rule::in(['email', 'sms'])]])['channel'];
+        $channel = $request->validate(['channel' => ['required', Rule::in(['email', 'sms', 'whatsapp'])]])['channel'];
         $field = $channel.'_enabled';
+        if ($channel === 'whatsapp' && ! $template->whatsapp_enabled && ($problem = $template->whatsappProblem())) {
+            return back()->with('error', $template->label().': '.$problem.' Edit the template to choose a WhatsApp template.');
+        }
         $template->update([$field => ! $template->{$field}]);
         IntegrationAudit::record('templates', ($template->{$field} ? 'enabled_' : 'disabled_').$channel, [$template->event]);
 
-        return back()->with('success', $template->label().': '.strtoupper($channel).' '.($template->{$field} ? 'on' : 'off').'.');
+        return back()->with('success', $template->label().': '.($channel === 'whatsapp' ? 'WhatsApp' : strtoupper($channel)).' '.($template->{$field} ? 'on' : 'off').'.');
+    }
+
+    /** WhatsApp: which approved template to use and which variable fills each {{n}} parameter. */
+    private function whatsappMapping(Request $request): array
+    {
+        $data = validator($request->all(), [
+            'whatsapp_template_id' => [$request->boolean('whatsapp_enabled') ? 'required' : 'nullable', 'exists:whatsapp_templates,id'],
+            'whatsapp_parameters' => ['nullable', 'array', 'max:20'],
+            'whatsapp_parameters.*' => ['required', Rule::in(array_keys(NotificationEvents::VARIABLES))],
+        ], ['whatsapp_template_id.required' => 'Choose an approved WhatsApp template, or turn WhatsApp off for this event.'])
+            ->after(function (Validator $v) use ($request) {
+                $wa = WhatsAppTemplate::find($request->input('whatsapp_template_id'));
+                if (! $wa) {
+                    return;
+                }
+                if ($request->boolean('whatsapp_enabled') && ! $wa->usable()) {
+                    $v->errors()->add('whatsapp_template_id', "{$wa->label()} cannot be used: {$wa->statusLabel()}".($wa->unsupported_reason ? " ({$wa->unsupported_reason})" : '').'.');
+                }
+                if (count((array) $request->input('whatsapp_parameters', [])) !== count($wa->placeholders())) {
+                    $v->errors()->add('whatsapp_parameters', 'Choose a variable for each of the template\'s '.count($wa->placeholders()).' parameter(s).');
+                }
+            })->validate();
+
+        return [
+            'whatsapp_template_id' => $data['whatsapp_template_id'] ?? null,
+            'whatsapp_parameters' => array_values($data['whatsapp_parameters'] ?? []),
+        ];
     }
 
     private function validated(Request $request): array
@@ -94,7 +131,7 @@ class TemplateController extends Controller
 
         return validator($request->all(), [
             'recipients' => ['required', Rule::in(array_keys(NotificationEvents::RECIPIENTS))],
-            'email_subject' => ['required', 'string', 'max:200'],
+            'email_subject' => ['required', 'string', 'max:200', 'not_regex:/[\r\n]/'],
             'email_body' => ['required', 'string', 'max:20000'],
             'sms_body' => ['required', 'string', 'max:640'],
         ], ['email_body.required' => 'The email body is empty (or contained only content that is not allowed).'])

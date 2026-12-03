@@ -32,7 +32,7 @@ class MailSettingsController extends Controller
             'mail_username' => ['nullable', 'string', 'max:190'],
             'mail_password' => ['nullable', 'string', 'max:500'],
             'mail_from_address' => ['required', 'email', 'max:190'],
-            'mail_from_name' => ['nullable', 'string', 'max:100'],
+            'mail_from_name' => ['nullable', 'string', 'max:100', 'not_regex:/[\r\n]/'],
             'mail_reply_to' => ['nullable', 'email', 'max:190'],
             'mail_timeout' => ['required', 'integer', 'between:5,60'],
         ], ['mail_host.regex' => 'Enter a host name only, e.g. smtp.gmail.com (no http:// or port).']);

@@ -1,6 +1,6 @@
 # API Documentation
 
-Delix has no public REST API for parcels. This document covers the HTTP endpoints used by the website chat widget, the SMS provider integrations, and how to extend them.
+Delix has no public REST API for parcels. This document covers the HTTP endpoints used by the website chat widget, the WhatsApp webhook, the SMS and WhatsApp integrations, and how to extend them.
 
 ## Live chat endpoints (public)
 
@@ -80,6 +80,56 @@ Exceeding a limit returns **429**. Validation errors return **422** with Laravel
 | PATCH | `/admin/communication/chat/{id}/status` | `status` = `new`, `open`, `waiting` or `resolved` |
 | DELETE | `/admin/communication/chat/{id}` | Deletes a **resolved** conversation |
 
+## WhatsApp Cloud API
+
+### Outgoing messages
+
+`App\Services\Communication\WhatsApp\WhatsAppCloud::sendTemplate()` sends:
+
+```http
+POST https://graph.facebook.com/{version}/{phone-number-id}/messages
+Authorization: Bearer {access token}
+
+{"messaging_product":"whatsapp","recipient_type":"individual","to":"2348031234567","type":"template",
+ "template":{"name":"parcel_update","language":{"code":"en"},
+   "components":[{"type":"body","parameters":[{"type":"text","text":"Ada"},{"type":"text","text":"DLX-1"}]}]}}
+```
+
+- **Parameters:** positional `{{1}}…`, or named placeholders, sent with `parameter_name`. New lines, tabs and runs of spaces are collapsed, because WhatsApp rejects them.
+- **Accepted:** `messages[0].id` is stored as the provider message ID.
+- **Retried with backoff:** HTTP 429/5xx and the temporary error codes 1, 2, 4, 17, 341, 80007, 130429, 131000, 131016, 131048, 131056.
+- **Rejected:** code 190 (invalid token) and other errors.
+- **Redaction:** the token and app secret are removed from every message shown or logged.
+
+Other calls:
+
+| Purpose | Request |
+| --- | --- |
+| Connection test | `GET /{phone-number-id}?fields=display_phone_number,verified_name,quality_rating` |
+| Template sync | `GET /{waba-id}/message_templates?fields=name,language,status,category,components&limit=100`, following cursor paging for up to 10 pages |
+
+### Webhook
+
+| Method | URL | Purpose |
+| --- | --- | --- |
+| GET | `/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=…&hub.challenge=…` | Returns `hub.challenge` (200) when the verify token matches (constant-time comparison); otherwise 403 |
+| POST | `/webhooks/whatsapp` | Message status updates. Excluded from CSRF and throttled at 600/min |
+
+Signature rules for POST:
+
+- The request must carry `X-Hub-Signature-256: sha256=HMAC_SHA256(raw body, app secret)`. A missing or wrong signature returns **403**.
+- If no app secret is saved, every POST is refused.
+
+Status rules:
+
+| Incoming status | Effect on the log |
+| --- | --- |
+| `sent` | Keeps or sets **accepted** |
+| `delivered` / `read` | Sets **delivered** and `delivered_at` |
+| `failed` | Sets **failed** with the error code and title, unless the message was already delivered |
+
+Statuses never move backwards. Unknown message IDs are ignored, and incoming customer messages are not stored.
+
 ## SMS providers
 
 All providers implement `App\Contracts\SmsProvider`:
@@ -102,7 +152,7 @@ HTTP results are classified as follows:
 | Result | Classification |
 | --- | --- |
 | 2xx with the provider's success indicator | `accepted` |
-| 429, 5xx, timeout, connection error | `failed`, retryable (the queue retries after ~1 and ~5 minutes) |
+| 429, 5xx, timeout, connection error | `failed`, retryable (the queue retries after ~1, 4 and 16 minutes) |
 | 401/403 and other 4xx, provider-level refusal | `rejected`, not retried automatically |
 
 | Provider | Send request | Connection test |

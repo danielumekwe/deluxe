@@ -7,8 +7,8 @@ use App\Enums\Role;
 use App\Models\Branch;
 use App\Models\Inquiry;
 use App\Models\Merchant;
+use App\Models\NotificationTemplate;
 use App\Models\Parcel;
-use App\Models\Setting;
 use App\Models\User;
 use App\Services\ParcelService;
 use App\Services\PayoutService;
@@ -22,8 +22,8 @@ class DatabaseSeeder extends Seeder
     public function run(ParcelService $parcels, PayoutService $payouts): void
     {
         fake()->seed(42);
-        // Silence notifications while generating history.
-        Setting::set(['notify_statuses' => []]);
+        // Email and SMS are off until configured, so generating history sends nothing.
+        NotificationTemplate::ensureAll();
 
         $admin = $this->user('Ada Admin', 'admin@delix.test', Role::Admin);
 
@@ -133,8 +133,6 @@ class DatabaseSeeder extends Seeder
         Inquiry::create(['name' => 'Jordan Lee', 'email' => 'jordan@example.com', 'subject' => 'Become a merchant', 'message' => 'We ship about 200 orders a month. What rates can you offer?']);
         Inquiry::create(['name' => 'Sam Rivera', 'email' => 'sam@example.com', 'phone' => '+1 555 0199', 'subject' => 'Delivery question', 'message' => 'Can I change my delivery address after the parcel ships?']);
 
-        Setting::query()->where('key', 'notify_statuses')->delete();
-        Setting::set([]);
     }
 
     /** @return list<ParcelStatus> */

@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Admin;
+use App\Http\Controllers\Admin\Communication as Comm;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Chat\ChatController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ParcelBulkController;
 use App\Http\Controllers\ParcelController;
@@ -20,6 +22,13 @@ Route::get('/contact', [PublicController::class, 'contactPage'])->name('contact.
 Route::get('/track', [PublicController::class, 'search'])->name('track');
 Route::get('/track/{code}', [PublicController::class, 'track'])->name('track.show');
 Route::post('/contact', [PublicController::class, 'contact'])->middleware('throttle:5,1')->name('contact');
+
+// Website live chat (guest; conversation access by secret token header)
+Route::prefix('chat')->name('chat.')->group(function () {
+    Route::post('/start', [ChatController::class, 'start'])->middleware('throttle:chat-start')->name('start');
+    Route::get('/messages', [ChatController::class, 'poll'])->middleware('throttle:chat-poll')->name('poll');
+    Route::post('/messages', [ChatController::class, 'send'])->middleware('throttle:chat-send')->name('send');
+});
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'create'])->name('login');
@@ -68,13 +77,50 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::resource('merchants', Admin\MerchantController::class);
         Route::resource('users', Admin\UserController::class)->except('show');
         Route::get('reports', [Admin\ReportController::class, 'index'])->name('reports');
-        Route::get('notifications', [Admin\SettingController::class, 'notifications'])->name('notifications');
+        Route::redirect('notifications', '/admin/communication/logs')->name('notifications');
         Route::get('settings', [Admin\SettingController::class, 'edit'])->name('settings');
         Route::put('settings', [Admin\SettingController::class, 'update'])->name('settings.update');
-        Route::post('settings/test-sms', [Admin\SettingController::class, 'testSms'])->name('settings.test-sms');
         Route::resource('tracking-statuses', Admin\TrackingStatusController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::get('inquiries', [Admin\InquiryController::class, 'index'])->name('inquiries.index');
         Route::patch('inquiries/{inquiry}', [Admin\InquiryController::class, 'toggle'])->name('inquiries.toggle');
         Route::delete('inquiries/{inquiry}', [Admin\InquiryController::class, 'destroy'])->name('inquiries.destroy');
+
+        // Communication & Integrations
+        Route::prefix('communication')->name('comm.')->group(function () {
+            Route::get('email', [Comm\MailSettingsController::class, 'edit'])->name('mail.edit');
+            Route::put('email', [Comm\MailSettingsController::class, 'update'])->name('mail.update');
+            Route::post('email/test-connection', [Comm\MailSettingsController::class, 'testConnection'])->middleware('throttle:10,1')->name('mail.test-connection');
+            Route::post('email/send-test', [Comm\MailSettingsController::class, 'sendTest'])->middleware('throttle:5,1')->name('mail.send-test');
+
+            Route::get('sms', [Comm\SmsSettingsController::class, 'edit'])->name('sms.edit');
+            Route::put('sms', [Comm\SmsSettingsController::class, 'update'])->name('sms.update');
+            Route::post('sms/test-connection', [Comm\SmsSettingsController::class, 'testConnection'])->middleware('throttle:10,1')->name('sms.test-connection');
+            Route::post('sms/send-test', [Comm\SmsSettingsController::class, 'sendTest'])->middleware('throttle:5,1')->name('sms.send-test');
+
+            Route::get('whatsapp', [Comm\WhatsAppSettingsController::class, 'edit'])->name('whatsapp.edit');
+            Route::put('whatsapp', [Comm\WhatsAppSettingsController::class, 'update'])->name('whatsapp.update');
+
+            Route::get('chat', [Comm\ChatInboxController::class, 'index'])->name('chat.index');
+            Route::get('chat/unread', [Comm\ChatInboxController::class, 'unread'])->name('chat.unread');
+            Route::get('chat/settings', [Comm\ChatSettingsController::class, 'edit'])->name('chat.settings');
+            Route::put('chat/settings', [Comm\ChatSettingsController::class, 'update'])->name('chat.settings.update');
+            Route::get('chat/{conversation}', [Comm\ChatInboxController::class, 'show'])->name('chat.show');
+            Route::get('chat/{conversation}/poll', [Comm\ChatInboxController::class, 'poll'])->name('chat.poll');
+            Route::post('chat/{conversation}/reply', [Comm\ChatInboxController::class, 'reply'])->name('chat.reply');
+            Route::patch('chat/{conversation}/status', [Comm\ChatInboxController::class, 'status'])->name('chat.status');
+            Route::delete('chat/{conversation}', [Comm\ChatInboxController::class, 'destroy'])->name('chat.destroy');
+
+            Route::get('templates', [Comm\TemplateController::class, 'index'])->name('templates.index');
+            Route::get('templates/{template}', [Comm\TemplateController::class, 'edit'])->name('templates.edit');
+            Route::put('templates/{template}', [Comm\TemplateController::class, 'update'])->name('templates.update');
+            Route::post('templates/{template}/preview', [Comm\TemplateController::class, 'preview'])->name('templates.preview');
+            Route::post('templates/{template}/restore', [Comm\TemplateController::class, 'restore'])->name('templates.restore');
+            Route::patch('templates/{template}/toggle', [Comm\TemplateController::class, 'toggle'])->name('templates.toggle');
+
+            Route::get('logs', [Comm\LogController::class, 'index'])->name('logs.index');
+            Route::get('logs/{log}', [Comm\LogController::class, 'show'])->name('logs.show');
+            Route::post('logs/retry', [Comm\LogController::class, 'retryFailed'])->name('logs.retry-failed');
+            Route::post('logs/{log}/retry', [Comm\LogController::class, 'retry'])->name('logs.retry');
+        });
     });
 });

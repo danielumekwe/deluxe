@@ -18,21 +18,17 @@
             <x-form.select name="rider_commission_type" label="Default commission" :options="['flat' => 'Flat per delivery', 'percent' => '% of delivery charge']" :value="$s('rider_commission_type')" />
             <x-form.input name="rider_commission_value" type="number" step="0.01" label="Commission value" :value="$s('rider_commission_value')" required />
         </div></div>
-        <div class="border-t border-slate-100 pt-6"><h2 class="font-semibold text-ink-900">Customer notifications</h2>
-            <div class="mt-4 flex gap-6"><x-form.checkbox name="notify_sms" label="SMS" :checked="(bool) $s('notify_sms')" /><x-form.checkbox name="notify_email" label="Email" :checked="(bool) $s('notify_email')" /></div>
-            <p class="label mt-4">Notify on these events</p>
-            <div class="grid gap-2 sm:grid-cols-3">@foreach (\App\Enums\ParcelStatus::cases() as $st)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="notify_statuses[]" value="{{ $st->value }}" @checked(in_array($st->value, $notifyStatuses)) class="rounded border-slate-300 text-brand-600"> {{ $st->label() }}</label>@endforeach</div>
-            <x-form.textarea name="sms_template" label="SMS template" :value="$s('sms_template')" rows="2" class="mt-4" />
-            <p class="mt-1 text-xs text-slate-500">Placeholders: {company} {code} {status} {name} {url}</p>
-        </div>
+        <div class="border-t border-slate-100 pt-6"><h2 class="font-semibold text-ink-900">Delivery estimate</h2><div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <x-form.input name="estimated_delivery_days" type="number" min="0" max="60" label="Estimated delivery (days after booking)" :value="$s('estimated_delivery_days')" required hint="Shown as the estimated delivery date in notifications." />
+        </div></div>
         <button class="btn-primary">Save settings</button>
     </form>
-    <form method="POST" action="{{ route('admin.settings.test-sms') }}" class="card h-fit space-y-3 p-6">
-        @csrf
-        <h2 class="font-semibold text-ink-900">Test SMS gateway</h2>
-        <p class="text-xs text-slate-500">The default gateway writes messages to the app log. Bind a real provider to <code>SmsGateway</code> in AppServiceProvider.</p>
-        <x-form.input name="phone" label="Phone number" required />
-        <button class="btn-dark w-full">Send test</button>
-    </form>
+    <aside class="card h-fit space-y-3 p-6 text-sm">
+        <h2 class="font-semibold text-ink-900">Communication & Integrations</h2>
+        <p class="text-xs text-slate-500">Email, SMS, WhatsApp, live chat and notification templates are configured on their own pages.</p>
+        <a href="{{ route('admin.comm.mail.edit') }}" class="block text-brand-700 hover:underline">Email / SMTP settings</a>
+        <a href="{{ route('admin.comm.sms.edit') }}" class="block text-brand-700 hover:underline">SMS gateway settings</a>
+        <a href="{{ route('admin.comm.templates.index') }}" class="block text-brand-700 hover:underline">Notification templates</a>
+    </aside>
     </div>
 </x-layouts.app>

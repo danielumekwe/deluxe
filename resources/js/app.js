@@ -174,3 +174,4 @@ document.querySelectorAll('[data-event-select]').forEach((select) => {
     select.addEventListener('change', sync);
     sync();
 });
+import './communication';

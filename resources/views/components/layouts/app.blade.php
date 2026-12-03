@@ -23,11 +23,16 @@
         </div>
         <nav class="flex-1 space-y-0.5 overflow-y-auto px-3">
             @foreach (\App\Support\Navigation::for($user) as $item)
+                @if ($item['section'])
+                    <p class="px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ $item['label'] }}</p>
+                    @continue
+                @endif
                 @php($active = request()->routeIs(...$item['active']))
                 <a href="{{ route($item['route']) }}"
                    class="group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium {{ $active ? 'bg-brand-600 text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white' }}">
                     <svg class="h-5 w-5 shrink-0 {{ $active ? 'text-white' : 'text-slate-500 group-hover:text-slate-300' }}" fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $item['icon'] }}" /></svg>
-                    {{ $item['label'] }}
+                    <span class="flex-1">{{ $item['label'] }}</span>
+                    @if ($item['badge'])<span data-chat-unread="{{ $item['badge'] }}" hidden class="rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white"></span>@endif
                 </a>
             @endforeach
         </nav>

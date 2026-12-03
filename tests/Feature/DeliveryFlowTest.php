@@ -7,26 +7,40 @@ use App\Enums\Role;
 use App\Models\Branch;
 use App\Models\Merchant;
 use App\Models\NotificationLog;
+use App\Models\NotificationTemplate;
 use App\Models\Parcel;
+use App\Models\ParcelEvent;
 use App\Models\Payout;
 use App\Models\Setting;
 use App\Models\TrackingStatus;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Tests\Concerns\ConfiguresMessaging;
 use Tests\TestCase;
 
 class DeliveryFlowTest extends TestCase
 {
-    use RefreshDatabase;
+    use ConfiguresMessaging, RefreshDatabase;
 
     private Branch $branch;
+
     private Merchant $merchant;
-    private User $admin, $staff, $rider, $owner, $merchantStaff;
+
+    private User $admin;
+
+    private User $staff;
+
+    private User $rider;
+
+    private User $owner;
+
+    private User $merchantStaff;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->enableMessaging();
         $this->branch = Branch::create(['name' => 'Central', 'code' => 'CEN']);
         $this->merchant = Merchant::create(['business_name' => 'Shop', 'contact_name' => 'Sam', 'email' => 'shop@test.test', 'branch_id' => $this->branch->id]);
         $this->admin = $this->makeUser(Role::Admin);
@@ -208,17 +222,22 @@ class DeliveryFlowTest extends TestCase
         $this->assertSame(ParcelStatus::Cancelled, $b->fresh()->status);
     }
 
-    public function test_notification_settings_are_respected(): void
+    public function test_notification_templates_control_channels_and_recipients(): void
     {
-        Setting::set(['notify_sms' => '0', 'notify_statuses' => ['delivered']]);
+        NotificationTemplate::forEvent('delivered')->update(['sms_enabled' => false, 'recipients' => 'both']);
         $parcel = $this->createParcel();
-        $this->assertSame(0, NotificationLog::count());
+        NotificationLog::query()->delete();
 
         $parcel->update(['status' => ParcelStatus::OutForDelivery, 'rider_id' => $this->rider->id]);
         $this->move($parcel, $this->rider, ParcelStatus::Delivered);
-        $this->assertSame(0, NotificationLog::where('channel', 'sms')->count());
-        // customer + merchant emails
-        $this->assertSame(2, NotificationLog::where('channel', 'email')->count());
+        $this->assertSame(0, NotificationLog::where('event', 'delivered')->where('channel', 'sms')->count());
+        // receiver + merchant emails
+        $this->assertEqualsCanonicalizing(['jane@test.test', 'shop@test.test'], NotificationLog::where('event', 'delivered')->where('channel', 'email')->pluck('recipient')->all());
+
+        // Globally disabled SMS sends nothing, whatever the template says.
+        Setting::set(['sms_enabled' => '0']);
+        $other = $this->createParcel();
+        $this->assertSame(0, NotificationLog::where('parcel_id', $other->id)->where('channel', 'sms')->count());
     }
 
     public function test_inactive_users_cannot_sign_in(): void
@@ -306,7 +325,7 @@ class DeliveryFlowTest extends TestCase
 
         $this->actingAs($this->staff)->post('/parcels/bulk', ['ids' => [$a->id, $b->id], 'action' => 'status', 'event' => 'update:'.$status->id])
             ->assertSessionHas('success');
-        $this->assertSame(2, \App\Models\ParcelEvent::where('title', 'Delayed by weather')->count());
+        $this->assertSame(2, ParcelEvent::where('title', 'Delayed by weather')->count());
 
         $this->actingAs($this->admin)->get('/admin/tracking-statuses')->assertOk()->assertSee('Delayed by weather');
         $this->actingAs($this->admin)->post('/admin/tracking-statuses', ['name' => 'Awaiting pickup slot', 'is_public' => 1, 'notify_customer' => 0, 'rider_can_use' => 1, 'is_active' => 1])->assertSessionHas('success');

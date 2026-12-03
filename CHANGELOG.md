@@ -1,0 +1,64 @@
+# Changelog
+
+## [Unreleased]: Communication & Customer Support module
+
+### Added
+
+- **Communication & Integrations** sidebar section (admin), with:
+  - Live Chat
+  - Email / SMTP
+  - SMS Gateway
+  - WhatsApp Contact
+  - Live Chat Settings
+  - Notification Templates
+  - Communication Logs
+- **Email / SMTP settings** stored in the database and applied at runtime; `.env` is never edited.
+  - Encryption choices: TLS/SSL/none
+  - Timeout and reply-to
+  - Presets for Gmail, Zoho, Brevo, Amazon SES and hosting email
+  - Test connection, and send test email
+  - Last test result and last success time
+- **SMS gateway** with Termii, Africa's Talking, Twilio, Vonage and Custom HTTP API providers.
+  - Phone normalisation to E.164 with a default country code (+234)
+  - Sender ID warnings
+  - Test connection (balance/account lookup) and test SMS
+  - Rate-limit, timeout and 5xx handling as retryable failures
+- **WhatsApp click-to-chat button** on public pages: a `wa.me` link with an encoded message, configurable position, tooltip and availability text. No WhatsApp API.
+- **Website live chat**:
+  - Guest conversations secured by a hashed token
+  - Required-field settings, working hours, timezone, offline message and automatic greeting
+  - Honeypot, rate limits and link limits
+  - Admin inbox with search, filters, unread badges, reply, resolve/reopen and delete
+  - `chat:prune` retention command
+- **Notification automation** for 12 parcel events, by email and SMS:
+  - Per-event channel toggles and recipient rule (receiver/sender/both)
+  - De-duplication and queued sending with automatic retries
+  - Provider responses are logged
+- **Template editor**:
+  - Visual and HTML modes, variable insertion and validation
+  - Sanitised HTML and SMS segment counter
+  - Live preview with sample data, and restore default
+- **Communication logs**:
+  - Filters for channel, status, provider, recipient and date
+  - Single and bulk retry, and a details page
+  - Statuses: queued / sending / accepted / delivered / failed / rejected
+- Integration audit log: who changed which setting. Field names are recorded, never values.
+- Estimated delivery days setting (for the `{{estimated_delivery}}` variable).
+- Scheduler entries: queue processing every minute (shared hosting) and daily chat pruning.
+- 57 new automated tests under `tests/Feature/Communication`.
+
+### Changed
+
+- Parcel notifications now go through the template engine and queue, instead of the fixed notification class.
+- The `/admin/notifications` page now redirects to Communication Logs.
+- The notification options and the "Test SMS gateway" box were removed from **Settings**. They live in the new pages.
+
+### Removed
+
+- `SmsGateway` / `LogSmsGateway` placeholder gateway and `ParcelStatusUpdated` notification class.
+
+## 2026-12-03
+
+- Custom tracking statuses, free-text tracking updates and admin status correction.
+- Public website redesign: hero slider, service pages, tracking box.
+- Initial release: panels, parcels, bulk import/export, tracking, payouts, dashboard, reports.

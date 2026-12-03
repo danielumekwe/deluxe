@@ -7,12 +7,10 @@ use App\Enums\Role;
 use App\Models\Merchant;
 use App\Models\Parcel;
 use App\Models\ParcelEvent;
-use App\Models\Setting;
 use App\Models\User;
-use App\Notifications\ParcelStatusUpdated;
-use Illuminate\Notifications\AnonymousNotifiable;
+use App\Services\Communication\Notifications\NotificationDispatcher;
+use App\Services\Communication\Notifications\NotificationEvents;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use InvalidArgumentException;
 
 class ParcelService
@@ -36,7 +34,8 @@ class ParcelService
             ]);
 
             $event = $this->log($parcel, ParcelStatus::Pending, 'Parcel created and awaiting pickup', by: $by);
-            $this->notify($parcel, $event);
+            $this->notify($parcel, $event, key: 'parcel_registered');
+            $this->notify($parcel, $event, key: 'tracking_generated');
 
             return $parcel;
         });
@@ -57,6 +56,7 @@ class ParcelService
             throw new InvalidArgumentException('Assign a rider before sending the parcel out for delivery.');
         }
 
+        $from = $parcel->status;
         $event = DB::transaction(function () use ($parcel, $to, $by, $location, $note) {
             $parcel->status = $to;
 
@@ -70,7 +70,7 @@ class ParcelService
             return $this->log($parcel, $to, $to->label(), $location, $note, $by);
         });
 
-        $this->notify($parcel, $event);
+        $this->notify($parcel, $event, $from);
 
         return $event;
     }
@@ -89,7 +89,7 @@ class ParcelService
         $parcel->touch();
 
         if ($notify && $public) {
-            $this->notify($parcel, $event, force: true);
+            $this->notify($parcel, $event, key: 'tracking_update');
         }
 
         return $event;
@@ -128,7 +128,7 @@ class ParcelService
             return $this->log($parcel, $to, $to->label(), $location, $note, $by);
         });
 
-        $this->notify($parcel, $event);
+        $this->notify($parcel, $event, $from);
 
         return $event;
     }
@@ -160,25 +160,12 @@ class ParcelService
         ]);
     }
 
-    /** $force: true sends the customer update regardless of the per-status settings (custom updates). */
-    private function notify(Parcel $parcel, ParcelEvent $event, bool $force = false): void
+    /** Queue email/SMS for the event (see Notification Templates). Never blocks or fails the update. */
+    private function notify(Parcel $parcel, ParcelEvent $event, ?ParcelStatus $from = null, ?string $key = null): void
     {
-        if (! $force && ! in_array($parcel->status->value, Setting::notifyStatuses(), true)) {
-            return;
-        }
-
-        $routes = array_filter(['mail' => $parcel->recipient_email, 'sms' => $parcel->recipient_phone]);
-        if ($routes) {
-            $customer = new AnonymousNotifiable;
-            foreach ($routes as $channel => $route) {
-                $customer->route($channel === 'sms' ? 'sms' : $channel, $route);
-            }
-            $customer->notify(new ParcelStatusUpdated($parcel, $event));
-        }
-
-        $merchant = $parcel->merchant;
-        if (! $force && $merchant->notify_email && $merchant->email && in_array($parcel->status, [ParcelStatus::Delivered, ParcelStatus::Returned, ParcelStatus::FailedDelivery], true)) {
-            Notification::route('mail', $merchant->email)->notify(new ParcelStatusUpdated($parcel, $event, forMerchant: true));
+        $key ??= NotificationEvents::forStatus($parcel, $from, $parcel->status);
+        if ($key) {
+            app(NotificationDispatcher::class)->dispatch($parcel, $key, $event);
         }
     }
 }

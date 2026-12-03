@@ -80,7 +80,9 @@ class SmokeTest extends TestCase
             array_push($urls, '/admin/branches', '/admin/branches/create', '/admin/branches/1/edit',
                 '/admin/merchants', '/admin/merchants/create', '/admin/merchants/'.$m->id, '/admin/merchants/'.$m->id.'/edit',
                 '/admin/users', '/admin/users/create', '/admin/users/2/edit', '/admin/reports', '/admin/reports?export=csv',
-                '/admin/notifications', '/admin/settings', '/admin/inquiries', '/parcels/'.Parcel::where('status', 'pending')->value('tracking_code').'/edit');
+                '/admin/settings', '/admin/communication/email', '/admin/communication/sms', '/admin/communication/whatsapp',
+                '/admin/communication/chat', '/admin/communication/chat/settings', '/admin/communication/templates',
+                '/admin/communication/templates/delivered', '/admin/communication/logs', '/admin/communication/logs?channel=sms&status=failed&from=2026-01-01', '/admin/inquiries', '/parcels/'.Parcel::where('status', 'pending')->value('tracking_code').'/edit');
         }
 
         foreach ($urls as $url) {

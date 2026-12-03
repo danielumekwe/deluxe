@@ -6,6 +6,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ? $title.' · ' : '' }}{{ $s('company_name') }}</title>
     <meta name="description" content="Air, sea and land freight, warehousing and courier delivery with real-time tracking.">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -135,5 +136,6 @@
         <p class="mx-auto max-w-7xl px-4 py-6 text-xs sm:px-6 lg:px-8">© {{ date('Y') }} {{ $s('company_name') }}. All rights reserved.</p>
     </div>
 </footer>
+<x-site-widgets />
 </body>
 </html>

@@ -52,7 +52,8 @@ No test contacts a real email, SMS or WhatsApp service. `Http::preventStrayReque
   1. Deploy the License Manager (separate private repository) over HTTPS.
   2. Run `php artisan license:keygen` there and back up the key file.
   3. Build buyer zips with `scripts/build-release.sh`, using that URL and public key.
-  4. Buy an **ionCube Encoder** licence so the license checks in `app/` are encoded. Without it, a buyer with PHP knowledge can remove them.
+  4. Build each buyer's zip with their **Build ID** (`BUILD_ID=…`), so a leaked copy can be traced to them.
+  5. When affordable, buy an **ionCube Encoder** licence so the license checks in `app/` are encoded. Without it, a buyer with PHP knowledge can remove them.
 
 ## Known limitations
 

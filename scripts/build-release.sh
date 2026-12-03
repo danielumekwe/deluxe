@@ -3,6 +3,7 @@
 #
 #   LICENSE_SERVER_URL=https://license.yourdomain.com \
 #   LICENSE_PUBLIC_KEY=<from `php artisan license:keygen --show` in the License Manager> \
+#   BUILD_ID=<the client's Build ID from their license page in the License Manager> \
 #   IONCUBE_ENCODER=/path/to/ioncube_encoder \
 #   scripts/build-release.sh
 #
@@ -14,7 +15,10 @@
 #   4. encodes app/ with ionCube, if IONCUBE_ENCODER is set
 #   5. checks that the build boots, then writes dist/delix-<version>.zip
 #
-# One zip works for every buyer: each one is unlocked by their own installation code.
+# BUILD_ID stamps the buyer's ID into their copy, in several places. Their site reports it with
+# every check-in, so if their zip leaks and runs elsewhere the License Manager shows a "leak" naming
+# them. Without BUILD_ID the zip is GENERIC: it works, but a leak can't be traced. Each build is
+# listed in dist/builds.csv.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,8 +39,16 @@ if ! php -r 'exit(strlen((string) base64_decode($argv[1], true)) === 32 ? 0 : 1)
     red "LICENSE_PUBLIC_KEY is not a base64 Ed25519 public key (32 bytes)."; exit 1
 fi
 
+BUILD_ID="$(printf '%s' "${BUILD_ID:-}" | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
+if [[ -z "$BUILD_ID" ]]; then
+    yellow "No BUILD_ID: building a GENERIC zip that can't be traced to a buyer."
+    BUILD_ID=GENERIC
+elif [[ ! "$BUILD_ID" =~ ^[0-9A-F]{12}$ ]]; then
+    red "BUILD_ID must be the 12-character Build ID shown on the client's license page."; exit 1
+fi
+
 VERSION="$(php -r 'preg_match("/VERSION = .([0-9A-Za-z.\-]+)./", file_get_contents($argv[1]), $m); echo $m[1] ?? "dev";' "$ROOT/app/Licensing/Licensing.php")"
-echo "Building Delix $VERSION → $BUILD"
+echo "Building Delix $VERSION (build $BUILD_ID) → $BUILD"
 
 # 1. Frontend assets (built in the source tree, copied below)
 ( cd "$ROOT" && npm run build >/dev/null )
@@ -66,6 +78,22 @@ php -r '
     file_put_contents($f, $s);
 ' "$AUTH" "$LICENSE_SERVER_URL" "$LICENSE_PUBLIC_KEY"
 grep -q "RELEASE = true;" "$AUTH" || { red "LicenseAuthority was not switched to release mode."; exit 1; }
+
+# 3b. Buyer build ID, in three places (code, config, asset manifest)
+php -r '
+    [$root, $id] = [$argv[1], $argv[2]];
+    $edit = function ($file, $pattern, $replacement) {
+        $s = preg_replace($pattern, $replacement, file_get_contents($file), 1, $n);
+        if ($n !== 1) { fwrite(STDERR, "Could not stamp $file\n"); exit(1); }
+        file_put_contents($file, $s);
+    };
+    $edit("$root/app/Licensing/Licensing.php", "/BUILD = .DEV.;/", "BUILD = \x27$id\x27;");
+    $edit("$root/config/app.php", "/.asset_revision. => .DEV.,/", "\x27asset_revision\x27 => \x27$id\x27,");
+    $m = "$root/public/build/manifest.json";
+    $json = json_decode(file_get_contents($m), true);
+    $json["_r"] = ["file" => "assets/r-".strtolower($id).".css", "src" => "_r"];
+    file_put_contents($m, json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+' "$BUILD" "$BUILD_ID"
 
 # 4. Buyer .env template (file sessions/cache so /install works before the database exists)
 cat > "$BUILD/.env.example" <<'ENV'
@@ -138,6 +166,7 @@ fi
     php artisan key:generate --force --quiet
     php artisan route:list --path=install >/dev/null
     php artisan tinker --execute 'echo App\Licensing\LicenseAuthority::RELEASE ? "release" : "dev";' | grep -q release
+    php artisan tinker --execute 'echo App\Licensing\Licensing::BUILD;' | grep -q "$BUILD_ID"
     rm -f .env
     rm -rf storage/framework/views/*.php storage/framework/cache/data/* storage/logs/*.log
 )
@@ -145,11 +174,16 @@ fi
 # 8. Zip
 mkdir -p "$DIST"
 SUFFIX=$([[ $ENCODED == 1 ]] && echo "" || echo "-UNENCODED")
-ZIP="$DIST/delix-$VERSION$SUFFIX.zip"
+ZIP="$DIST/delix-$VERSION-$BUILD_ID$SUFFIX.zip"
 rm -f "$ZIP"
 ( cd "$(dirname "$BUILD")" && zip -qr "$ZIP" delix -x 'delix/.DS_Store' )
 rm -rf "$(dirname "$BUILD")"
 
+# Build ledger (keep it: it ties each zip to its buyer)
+[[ -f "$DIST/builds.csv" ]] || echo "date,version,build_id,label,encoded,zip,sha256" > "$DIST/builds.csv"
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ),$VERSION,$BUILD_ID,\"${BUYER_LABEL:-}\",$ENCODED,$(basename "$ZIP"),$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" >> "$DIST/builds.csv"
+
 green "Built $ZIP ($(du -h "$ZIP" | cut -f1))"
 echo  "License server: $LICENSE_SERVER_URL"
+echo  "Build ID:       $BUILD_ID (logged in dist/builds.csv)"
 [[ $ENCODED == 1 ]] || yellow "Remember: this build is not encoded."

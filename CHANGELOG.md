@@ -27,6 +27,10 @@
   - installs production dependencies and built assets;
   - encodes `app/` with ionCube when `IONCUBE_ENCODER` is set (and warns loudly when it isn't);
   - checks that the build boots, and zips it.
+- **Per-buyer build ID** (`BUILD_ID=…`).
+  - Each buyer's zip carries their own ID in three places: the licensing code, the config and the asset manifest.
+  - The site reports it with every check-in. If one buyer's build runs under another code or domain, the License Manager raises a **leak** event naming the original buyer.
+  - Every build is listed in `dist/builds.csv` with its SHA-256.
 
 ## [Unreleased]: WhatsApp Cloud API and integration hardening
 

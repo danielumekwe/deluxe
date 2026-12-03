@@ -202,7 +202,7 @@ class LicensingTest extends TestCase
         $this->artisan('license:check --force')->assertSuccessful();
 
         Http::assertSent(function (HttpRequest $r) {
-            return $r->url() === self::SERVER.'/api/v1/check' && $r['domain'] === 'acme.com' && $r['installation_id'] === self::IID
+            return $r->url() === self::SERVER.'/api/v1/check' && $r['domain'] === 'acme.com' && $r['installation_id'] === self::IID && $r['build'] === 'DEV'
                 && $r['stats']['staff_users'] === 1 && ! str_contains(json_encode($r->data()), 'admin@acme.com');
         });
         $this->assertSame('locked', Licensing::current()->state('acme.com')->status);

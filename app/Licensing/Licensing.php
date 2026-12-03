@@ -28,6 +28,9 @@ class Licensing
 {
     public const VERSION = '1.0.0';
 
+    /** Set per buyer by scripts/build-release.sh (BUILD_ID). Reported with each check-in. */
+    public const BUILD = 'DEV';
+
     public const GRACE_DAYS = 7;
 
     /** Minimum hours between automatic check-ins (scheduler or page-load fallback). */
@@ -316,7 +319,7 @@ class Licensing
         try {
             $res = Http::acceptJson()->asJson()->timeout(15)->connectTimeout(8)
                 ->withUserAgent('Delix/'.self::VERSION)
-                ->post(rtrim($this->authority->serverUrl, '/').'/api/v1/'.$action, $data + ['version' => self::VERSION]);
+                ->post(rtrim($this->authority->serverUrl, '/').'/api/v1/'.$action, $data + ['version' => self::VERSION, 'build' => self::BUILD]);
         } catch (ConnectionException) {
             return ['ok' => false, 'message' => 'Could not connect to the license server. Check that this server allows outgoing HTTPS connections.'];
         } catch (Throwable $e) {

@@ -1,0 +1,87 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Merchant;
+use App\Models\Parcel;
+use App\Models\Payout;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class SmokeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+    }
+
+    public function test_public_pages_render(): void
+    {
+        $parcel = Parcel::first();
+        foreach (['/', '/login', '/track', '/track/'.$parcel->tracking_code, '/track/NOPE'] as $url) {
+            $this->get($url)->assertOk();
+        }
+    }
+
+    public static function roles(): array
+    {
+        return [
+            'admin' => ['admin@delix.test'],
+            'manager' => ['manager@delix.test'],
+            'staff' => ['staff@delix.test'],
+            'merchant' => ['merchant@delix.test'],
+            'merchant staff' => ['merchantstaff@delix.test'],
+            'rider' => ['rider@delix.test'],
+        ];
+    }
+
+    #[DataProvider('roles')]
+    public function test_every_panel_page_renders(string $email): void
+    {
+        $user = User::where('email', $email)->firstOrFail();
+        $this->actingAs($user);
+
+        $urls = ['/dashboard', '/profile', '/parcels', '/parcels?status=active', '/parcels/export'];
+        $parcel = Parcel::visibleTo($user)->first();
+        if ($parcel) {
+            $urls[] = '/parcels/'.$parcel->tracking_code;
+            $urls[] = '/parcels/'.$parcel->tracking_code.'/label';
+        }
+        if ($user->can('create', Parcel::class)) {
+            array_push($urls, '/parcels/create', '/parcels/import', '/parcels/import/template');
+        }
+        if (in_array($user->role->value, ['merchant', 'rider', 'admin', 'branch_manager', 'branch_staff'])) {
+            $urls[] = '/payouts';
+            if ($payout = Payout::visibleTo($user)->first()) {
+                $urls[] = '/payouts/'.$payout->id;
+            }
+        }
+        if ($user->role->isOperations()) {
+            $urls[] = '/payouts/balances';
+        }
+        if (in_array($user->role->value, ['merchant', 'branch_manager'])) {
+            array_push($urls, '/team', '/team/create');
+        }
+        if ($user->isAdmin()) {
+            $m = Merchant::first();
+            array_push($urls, '/admin/branches', '/admin/branches/create', '/admin/branches/1/edit',
+                '/admin/merchants', '/admin/merchants/create', '/admin/merchants/'.$m->id, '/admin/merchants/'.$m->id.'/edit',
+                '/admin/users', '/admin/users/create', '/admin/users/2/edit', '/admin/reports', '/admin/reports?export=csv',
+                '/admin/notifications', '/admin/settings', '/admin/inquiries', '/parcels/'.Parcel::where('status', 'pending')->value('tracking_code').'/edit');
+        }
+
+        foreach ($urls as $url) {
+            $res = $this->get($url);
+            $code = $res->baseResponse->getStatusCode();
+            if ($code !== 200) {
+                $this->fail("{$email} {$url}: {$code} ".substr(strip_tags((string) $res->baseResponse->getContent()), 0, 400));
+            }
+            $this->assertTrue(true);
+        }
+    }
+}

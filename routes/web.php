@@ -72,6 +72,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('settings', [Admin\SettingController::class, 'edit'])->name('settings');
         Route::put('settings', [Admin\SettingController::class, 'update'])->name('settings.update');
         Route::post('settings/test-sms', [Admin\SettingController::class, 'testSms'])->name('settings.test-sms');
+        Route::resource('tracking-statuses', Admin\TrackingStatusController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::get('inquiries', [Admin\InquiryController::class, 'index'])->name('inquiries.index');
         Route::patch('inquiries/{inquiry}', [Admin\InquiryController::class, 'toggle'])->name('inquiries.toggle');
         Route::delete('inquiries/{inquiry}', [Admin\InquiryController::class, 'destroy'])->name('inquiries.destroy');

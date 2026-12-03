@@ -34,7 +34,7 @@ class ParcelStatusUpdated extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         $company = Setting::get('company_name');
-        $status = $this->parcel->status->label();
+        $status = $this->event->title;
         $to = $notifiable->routeNotificationFor('mail', $this);
         $to = is_array($to) ? implode(', ', array_keys($to) ?: $to) : (string) $to;
 
@@ -49,7 +49,7 @@ class ParcelStatusUpdated extends Notification
         $mail = (new MailMessage)
             ->subject("[{$company}] Parcel {$this->parcel->tracking_code}: {$status}")
             ->greeting($this->forMerchant ? 'Hello '.$this->parcel->merchant->contact_name.',' : 'Hello '.$this->parcel->recipient_name.',')
-            ->line("Parcel **{$this->parcel->tracking_code}** is now: **{$status}**.");
+            ->line("Update for parcel **{$this->parcel->tracking_code}**: **{$status}**.");
 
         if ($this->event->location) {
             $mail->line('Location: '.$this->event->location);
@@ -67,7 +67,7 @@ class ParcelStatusUpdated extends Notification
         return strtr((string) Setting::get('sms_template'), [
             '{company}' => Setting::get('company_name'),
             '{code}' => $this->parcel->tracking_code,
-            '{status}' => $this->parcel->status->label(),
+            '{status}' => $this->event->title,
             '{name}' => $this->parcel->recipient_name,
             '{url}' => route('track.show', $this->parcel->tracking_code),
         ]);

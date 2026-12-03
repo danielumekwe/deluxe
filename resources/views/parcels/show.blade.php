@@ -13,14 +13,51 @@
     <div class="grid gap-6 lg:grid-cols-3">
         <div class="space-y-6 lg:col-span-2">
             {{-- Actions --}}
-            @if ($nextStatuses || $riders->isNotEmpty())
+            @php($canOverride = $user->can('overrideStatus', $parcel))
+            @php($canOther = $user->can('addUpdate', $parcel) && $user->role !== \App\Enums\Role::Rider)
+            @if ($nextStatuses || $customStatuses->isNotEmpty() || $canOverride || $riders->isNotEmpty())
                 <section class="card p-6">
                     <h2 class="font-semibold text-ink-900">Update parcel</h2>
                     <div class="mt-4 grid gap-6 {{ $riders->isNotEmpty() ? 'md:grid-cols-2' : '' }}">
-                        @if ($nextStatuses)
-                            <form method="POST" action="{{ route('parcels.status', $parcel) }}" class="space-y-3">
+                        @if ($nextStatuses || $customStatuses->isNotEmpty() || $canOverride)
+                            <form method="POST" action="{{ route('parcels.status', $parcel) }}" class="space-y-3" data-event-form>
                                 @csrf
-                                <x-form.select name="status" label="Record event" :options="collect($nextStatuses)->mapWithKeys(fn ($s) => [$s->value => $s->label()])" />
+                                <div>
+                                    <label for="event" class="label">Record event</label>
+                                    <select id="event" name="event" class="input" required data-event-select>
+                                        <option value="">Choose an event…</option>
+                                        @if ($nextStatuses)
+                                            <optgroup label="Move parcel to">
+                                                @foreach ($nextStatuses as $s)<option value="status:{{ $s->value }}" @selected(old('event') === 'status:'.$s->value)>{{ $s->label() }}</option>@endforeach
+                                            </optgroup>
+                                        @endif
+                                        @if ($customStatuses->isNotEmpty() || $canOther)
+                                            <optgroup label="Add tracking update (status stays {{ $parcel->status->label() }})">
+                                                @foreach ($customStatuses as $c)<option value="update:{{ $c->id }}" @selected(old('event') === 'update:'.$c->id)>{{ $c->name }}{{ $c->is_public ? '' : ' (internal)' }}</option>@endforeach
+                                                @if ($canOther)<option value="other" @selected(old('event') === 'other')>Other… type your own update</option>@endif
+                                            </optgroup>
+                                        @endif
+                                        @if ($canOverride)
+                                            <optgroup label="Correct status (admin)">
+                                                @foreach (\App\Enums\ParcelStatus::cases() as $s)
+                                                    @continue($s === $parcel->status || in_array($s, $nextStatuses, true))
+                                                    <option value="override:{{ $s->value }}" @selected(old('event') === 'override:'.$s->value)>Set to {{ $s->label() }}</option>
+                                                @endforeach
+                                            </optgroup>
+                                        @endif
+                                    </select>
+                                    @error('event')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                                </div>
+                                @if ($canOther)
+                                    <div data-other-fields class="{{ old('event') === 'other' ? '' : 'hidden' }} space-y-3 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+                                        <x-form.input name="custom_title" label="Update" placeholder="e.g. Awaiting import permit" />
+                                        <div class="flex flex-wrap gap-4">
+                                            <x-form.checkbox name="is_public" label="Show on tracking page" :checked="true" />
+                                            <x-form.checkbox name="notify" label="Notify customer" :checked="false" />
+                                        </div>
+                                    </div>
+                                @endif
+                                <p data-override-warning class="{{ str_starts_with((string) old('event'), 'override:') ? '' : 'hidden' }} rounded-lg bg-amber-50 p-3 text-xs text-amber-800 ring-1 ring-amber-200">Corrections skip the normal flow. The change is logged with your name, and the customer is notified if that status has alerts turned on.</p>
                                 <x-form.input name="location" label="Location" :value="$user->branch?->name" placeholder="e.g. Central Hub" />
                                 <x-form.input name="note" label="Note" placeholder="Optional, shown on tracking page" />
                                 <button class="btn-primary w-full">Save event</button>

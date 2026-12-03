@@ -64,8 +64,15 @@
                 </select>
                 <button name="action" value="assign" class="btn-dark btn-sm">Assign</button>
                 <span class="h-5 w-px bg-brand-200"></span>
-                <select name="status" class="input w-auto py-1.5 text-xs"><option value="">Move to status…</option>
-                    @foreach (\App\Enums\ParcelStatus::cases() as $s)@if ($s !== \App\Enums\ParcelStatus::Pending)<option value="{{ $s->value }}">{{ $s->label() }}</option>@endif @endforeach
+                <select name="event" class="input w-auto py-1.5 text-xs"><option value="">Record event…</option>
+                    <optgroup label="Move parcel to">
+                        @foreach (\App\Enums\ParcelStatus::cases() as $s)@if ($s !== \App\Enums\ParcelStatus::Pending)<option value="status:{{ $s->value }}">{{ $s->label() }}</option>@endif @endforeach
+                    </optgroup>
+                    @if ($customStatuses->isNotEmpty())
+                        <optgroup label="Add tracking update">
+                            @foreach ($customStatuses as $c)<option value="update:{{ $c->id }}">{{ $c->name }}</option>@endforeach
+                        </optgroup>
+                    @endif
                 </select>
                 <input name="location" class="input w-40 py-1.5 text-xs" placeholder="Location (optional)">
                 <button name="action" value="status" class="btn-dark btn-sm">Update</button>

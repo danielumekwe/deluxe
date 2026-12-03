@@ -8,6 +8,7 @@ use App\Http\Requests\ParcelRequest;
 use App\Models\Branch;
 use App\Models\Merchant;
 use App\Models\Parcel;
+use App\Models\TrackingStatus;
 use App\Models\User;
 use App\Policies\ParcelPolicy;
 use App\Services\ParcelService;
@@ -33,6 +34,7 @@ class ParcelController extends Controller
             'counts' => $counts,
             'filters' => $this->filterOptions($user),
             'riders' => $user->role->isOperations() ? $this->ridersFor($user) : collect(),
+            'customStatuses' => $user->role->isOperations() ? TrackingStatus::availableTo($user)->get() : collect(),
         ]);
     }
 
@@ -69,6 +71,7 @@ class ParcelController extends Controller
         return view('parcels.show', [
             'parcel' => $parcel,
             'nextStatuses' => app(ParcelPolicy::class)->allowedStatuses($user, $parcel),
+            'customStatuses' => $user->can('addUpdate', $parcel) ? TrackingStatus::availableTo($user)->get() : collect(),
             'riders' => $user->can('assignRider', $parcel) ? $this->ridersFor($user, $parcel->branch_id) : collect(),
         ]);
     }
@@ -94,24 +97,65 @@ class ParcelController extends Controller
         return redirect()->route('parcels.show', $parcel)->with('success', 'Parcel details updated.');
     }
 
+    /**
+     * Record an event. The "event" field is one of:
+     *   status:<value>   move along the normal flow
+     *   update:<id>      a custom tracking status (keeps the core status)
+     *   other            a one-off update typed by the user
+     *   override:<value> admin correction to any core status
+     */
     public function status(Request $request, Parcel $parcel)
     {
-        $allowed = app(ParcelPolicy::class)->allowedStatuses($request->user(), $parcel);
-        abort_if($allowed === [], 403);
-
+        $user = $request->user();
         $data = $request->validate([
-            'status' => ['required', Rule::in(array_map(fn ($s) => $s->value, $allowed))],
+            'event' => ['required', 'string', 'regex:/^(status|update|override):[a-z0-9_]+$|^other$/'],
+            'custom_title' => ['required_if:event,other', 'nullable', 'string', 'max:120'],
             'location' => ['nullable', 'string', 'max:120'],
             'note' => ['nullable', 'string', 'max:500'],
-        ]);
+            'is_public' => ['nullable', 'boolean'],
+            'notify' => ['nullable', 'boolean'],
+        ], ['event.required' => 'Choose an event to record.', 'custom_title.required_if' => 'Type the update you want to record.']);
+
+        [$kind, $value] = array_pad(explode(':', $data['event'], 2), 2, null);
+        $location = $data['location'] ?? null;
+        $note = $data['note'] ?? null;
 
         try {
-            $this->service->transition($parcel, ParcelStatus::from($data['status']), $request->user(), $data['location'] ?? null, $data['note'] ?? null);
+            switch ($kind) {
+                case 'status':
+                    $allowed = app(ParcelPolicy::class)->allowedStatuses($user, $parcel);
+                    $to = ParcelStatus::tryFrom($value);
+                    abort_unless($to && in_array($to, $allowed, true), 403);
+                    $this->service->transition($parcel, $to, $user, $location, $note);
+                    $message = 'Status updated to '.$to->label().'.';
+                    break;
+
+                case 'update':
+                    $this->authorize('addUpdate', $parcel);
+                    $custom = TrackingStatus::availableTo($user)->findOrFail($value);
+                    $this->service->addUpdate($parcel, $custom->name, $user, $location, $note, $custom->is_public, $custom->notify_customer);
+                    $message = "Update recorded: {$custom->name}.";
+                    break;
+
+                case 'other':
+                    $this->authorize('addUpdate', $parcel);
+                    abort_if($user->role === Role::Rider, 403); // riders pick from the list
+                    $public = $request->boolean('is_public', true);
+                    $this->service->addUpdate($parcel, trim($data['custom_title']), $user, $location, $note, $public, $public && $request->boolean('notify'));
+                    $message = 'Update recorded: '.trim($data['custom_title']).'.';
+                    break;
+
+                default: // override
+                    $this->authorize('overrideStatus', $parcel);
+                    $to = ParcelStatus::tryFrom($value) ?? abort(422);
+                    $this->service->override($parcel, $to, $user, $location, $note);
+                    $message = 'Status corrected to '.$to->label().'.';
+            }
         } catch (InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Status updated to '.$parcel->status->label().'.');
+        return back()->with('success', $message);
     }
 
     public function assign(Request $request, Parcel $parcel)

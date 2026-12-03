@@ -75,6 +75,64 @@ class ParcelService
         return $event;
     }
 
+    /**
+     * Record a custom tracking update (e.g. "Held at customs") without changing the core status.
+     * $notify: send the customer an SMS/email for this update.
+     */
+    public function addUpdate(Parcel $parcel, string $title, ?User $by = null, ?string $location = null, ?string $note = null, bool $public = true, bool $notify = false): ParcelEvent
+    {
+        if ($parcel->status->isFinal()) {
+            throw new InvalidArgumentException('This parcel is closed; no further updates can be added.');
+        }
+
+        $event = $this->log($parcel, $parcel->status, $title, $location, $note, $by, $public);
+        $parcel->touch();
+
+        if ($notify && $public) {
+            $this->notify($parcel, $event, force: true);
+        }
+
+        return $event;
+    }
+
+    /**
+     * Admin correction: set any core status, outside the normal flow.
+     * Blocked when it would undo a delivery that has already been included in a payout.
+     */
+    public function override(Parcel $parcel, ParcelStatus $to, User $by, ?string $location = null, ?string $note = null): ParcelEvent
+    {
+        if (! $by->isAdmin()) {
+            throw new InvalidArgumentException('Only administrators can override a status.');
+        }
+        if ($to === $parcel->status) {
+            throw new InvalidArgumentException("The parcel is already {$to->label()}.");
+        }
+        if ($parcel->status === ParcelStatus::Delivered && ($parcel->merchant_payout_id || $parcel->rider_payout_id)) {
+            throw new InvalidArgumentException('This delivery is already part of a payout. Cancel the payout first to change its status.');
+        }
+
+        $from = $parcel->status;
+        $event = DB::transaction(function () use ($parcel, $to, $by, $location, $note, $from) {
+            $parcel->status = $to;
+            if ($to === ParcelStatus::Delivered) {
+                $parcel->delivered_at = now();
+                $parcel->rider_commission = $parcel->rider?->commissionFor($parcel) ?? 0;
+            } elseif ($from === ParcelStatus::Delivered) {
+                $parcel->delivered_at = null;
+                $parcel->rider_commission = null;
+            }
+            $parcel->save();
+
+            $this->log($parcel, $to, "Status corrected from {$from->label()} to {$to->label()}", note: $note, by: $by, public: false);
+
+            return $this->log($parcel, $to, $to->label(), $location, $note, $by);
+        });
+
+        $this->notify($parcel, $event);
+
+        return $event;
+    }
+
     public function assignRider(Parcel $parcel, User $rider, ?User $by = null): void
     {
         if ($rider->role !== Role::Rider) {
@@ -102,9 +160,10 @@ class ParcelService
         ]);
     }
 
-    private function notify(Parcel $parcel, ParcelEvent $event): void
+    /** $force: true sends the customer update regardless of the per-status settings (custom updates). */
+    private function notify(Parcel $parcel, ParcelEvent $event, bool $force = false): void
     {
-        if (! in_array($parcel->status->value, Setting::notifyStatuses(), true)) {
+        if (! $force && ! in_array($parcel->status->value, Setting::notifyStatuses(), true)) {
             return;
         }
 
@@ -118,7 +177,7 @@ class ParcelService
         }
 
         $merchant = $parcel->merchant;
-        if ($merchant->notify_email && $merchant->email && in_array($parcel->status, [ParcelStatus::Delivered, ParcelStatus::Returned, ParcelStatus::FailedDelivery], true)) {
+        if (! $force && $merchant->notify_email && $merchant->email && in_array($parcel->status, [ParcelStatus::Delivered, ParcelStatus::Returned, ParcelStatus::FailedDelivery], true)) {
             Notification::route('mail', $merchant->email)->notify(new ParcelStatusUpdated($parcel, $event, forMerchant: true));
         }
     }

@@ -47,6 +47,22 @@ class ParcelPolicy
         return $user->role->isOperations();
     }
 
+    /** Custom tracking updates: operations staff, or the assigned rider. */
+    public function addUpdate(User $user, Parcel $parcel): bool
+    {
+        if (! $this->view($user, $parcel) || $parcel->status->isFinal()) {
+            return false;
+        }
+
+        return $user->role->isOperations() || $user->role === Role::Rider;
+    }
+
+    /** Admins may set any status to correct mistakes. */
+    public function overrideStatus(User $user, Parcel $parcel): bool
+    {
+        return $user->isAdmin();
+    }
+
     public function assignRider(User $user, Parcel $parcel): bool
     {
         return $user->role->isOperations() && $this->view($user, $parcel) && ! $parcel->status->isFinal();

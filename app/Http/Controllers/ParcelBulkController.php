@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Http\Requests\ParcelRequest;
 use App\Models\Merchant;
 use App\Models\Parcel;
+use App\Models\TrackingStatus;
 use App\Models\User;
 use App\Services\ParcelService;
 use Illuminate\Http\Request;
@@ -142,7 +143,7 @@ class ParcelBulkController extends Controller
             'ids.*' => ['integer'],
             'action' => ['required', Rule::in(['labels', 'assign', 'status'])],
             'rider_id' => ['required_if:action,assign', 'nullable', 'integer'],
-            'status' => ['required_if:action,status', 'nullable', Rule::enum(ParcelStatus::class)],
+            'event' => ['required_if:action,status', 'nullable', 'string', 'regex:/^(status|update):[a-z0-9_]+$/'],
             'location' => ['nullable', 'string', 'max:120'],
         ], ['ids.required' => 'Select at least one parcel.']);
 
@@ -170,16 +171,20 @@ class ParcelBulkController extends Controller
             }
             $message = "Assigned {$done} parcel(s) to {$rider->name}.";
         } else {
-            $status = ParcelStatus::from($data['status']);
+            [$kind, $value] = explode(':', $data['event'], 2);
+            $status = $kind === 'status' ? (ParcelStatus::tryFrom($value) ?? abort(422)) : null;
+            $custom = $kind === 'update' ? TrackingStatus::availableTo($user)->findOrFail($value) : null;
             foreach ($parcels as $parcel) {
                 try {
-                    $this->service->transition($parcel, $status, $user, $data['location'] ?? null);
+                    $status
+                        ? $this->service->transition($parcel, $status, $user, $data['location'] ?? null)
+                        : $this->service->addUpdate($parcel, $custom->name, $user, $data['location'] ?? null, null, $custom->is_public, $custom->notify_customer);
                     $done++;
                 } catch (InvalidArgumentException) {
                     $skipped[] = $parcel->tracking_code;
                 }
             }
-            $message = "Moved {$done} parcel(s) to {$status->label()}.";
+            $message = $status ? "Moved {$done} parcel(s) to {$status->label()}." : "Recorded \"{$custom->name}\" on {$done} parcel(s).";
         }
 
         if ($skipped) {

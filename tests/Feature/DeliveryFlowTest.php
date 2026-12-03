@@ -10,6 +10,7 @@ use App\Models\NotificationLog;
 use App\Models\Parcel;
 use App\Models\Payout;
 use App\Models\Setting;
+use App\Models\TrackingStatus;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -55,7 +56,7 @@ class DeliveryFlowTest extends TestCase
 
     private function move(Parcel $parcel, User $by, ParcelStatus $to)
     {
-        return $this->actingAs($by)->post("/parcels/{$parcel->tracking_code}/status", ['status' => $to->value]);
+        return $this->actingAs($by)->post("/parcels/{$parcel->tracking_code}/status", ['event' => 'status:'.$to->value]);
     }
 
     public function test_merchant_creates_parcel_with_weight_based_charge_and_notifies_customer(): void
@@ -75,7 +76,7 @@ class DeliveryFlowTest extends TestCase
     {
         $parcel = $this->createParcel();
 
-        $this->move($parcel, $this->staff, ParcelStatus::OutForDelivery)->assertSessionHasErrors('status');
+        $this->move($parcel, $this->staff, ParcelStatus::OutForDelivery)->assertForbidden(); // skips steps
         $this->move($parcel, $this->staff, ParcelStatus::PickedUp)->assertSessionHas('success');
         $this->move($parcel, $this->staff, ParcelStatus::AtBranch)->assertSessionHas('success');
         $this->move($parcel, $this->staff, ParcelStatus::OutForDelivery)->assertSessionHas('error'); // no rider yet
@@ -132,7 +133,7 @@ class DeliveryFlowTest extends TestCase
         $this->actingAs($this->merchantStaff)->get('/payouts')->assertForbidden();
         $this->actingAs($this->owner)->get('/admin/settings')->assertForbidden();
         $this->actingAs($this->staff)->post('/payouts', ['type' => 'rider', 'ids' => [$this->rider->id]])->assertForbidden();
-        $this->actingAs($this->owner)->post("/parcels/{$parcel->tracking_code}/status", ['status' => 'picked_up'])->assertForbidden();
+        $this->actingAs($this->owner)->post("/parcels/{$parcel->tracking_code}/status", ['event' => 'status:picked_up'])->assertForbidden();
     }
 
     public function test_merchant_can_edit_and_cancel_only_while_pending(): void
@@ -202,7 +203,7 @@ class DeliveryFlowTest extends TestCase
         $this->assertSame($this->rider->id, $a->fresh()->rider_id);
         $this->assertNull($b->fresh()->rider_id);
 
-        $this->actingAs($this->staff)->post('/parcels/bulk', ['ids' => [$a->id, $b->id], 'action' => 'status', 'status' => 'picked_up']);
+        $this->actingAs($this->staff)->post('/parcels/bulk', ['ids' => [$a->id, $b->id], 'action' => 'status', 'event' => 'status:picked_up']);
         $this->assertSame(ParcelStatus::PickedUp, $a->fresh()->status);
         $this->assertSame(ParcelStatus::Cancelled, $b->fresh()->status);
     }
@@ -227,5 +228,89 @@ class DeliveryFlowTest extends TestCase
         $this->assertGuest();
 
         $this->post('/login', ['email' => $this->staff->email, 'password' => 'password'])->assertRedirect('/dashboard');
+    }
+
+    private function event(Parcel $parcel, User $by, array $data)
+    {
+        return $this->actingAs($by)->post("/parcels/{$parcel->tracking_code}/status", $data);
+    }
+
+    public function test_custom_tracking_update_keeps_status_and_shows_publicly(): void
+    {
+        $parcel = $this->createParcel();
+        $this->move($parcel, $this->staff, ParcelStatus::PickedUp);
+        $customs = TrackingStatus::where('name', 'Held at customs')->firstOrFail();
+        $internal = TrackingStatus::where('is_public', false)->firstOrFail();
+        NotificationLog::query()->delete();
+
+        $this->event($parcel, $this->staff, ['event' => 'update:'.$customs->id, 'location' => 'Port Ellis'])->assertSessionHas('success');
+        $this->event($parcel, $this->staff, ['event' => 'update:'.$internal->id])->assertSessionHas('success');
+
+        $parcel->refresh();
+        $this->assertSame(ParcelStatus::PickedUp, $parcel->status);
+        $this->assertTrue($parcel->events()->where('title', 'Held at customs')->where('location', 'Port Ellis')->where('is_public', true)->exists());
+        $this->assertTrue(NotificationLog::where('channel', 'sms')->where('message', 'like', '%Held at customs%')->exists());
+
+        $this->flushSession();
+        $this->get("/track/{$parcel->tracking_code}")->assertSee('Held at customs')->assertSee('Port Ellis')->assertDontSee($internal->name);
+    }
+
+    public function test_staff_can_type_their_own_update_but_riders_cannot(): void
+    {
+        $parcel = $this->createParcel();
+        $parcel->update(['rider_id' => $this->rider->id]);
+
+        $this->event($parcel, $this->staff, ['event' => 'other'])->assertSessionHasErrors('custom_title');
+        $this->event($parcel, $this->staff, ['event' => 'other', 'custom_title' => 'Awaiting import permit', 'is_public' => '0'])->assertSessionHas('success');
+        $this->assertDatabaseHas('parcel_events', ['parcel_id' => $parcel->id, 'title' => 'Awaiting import permit', 'is_public' => false]);
+        $this->flushSession();
+        $this->get("/track/{$parcel->tracking_code}")->assertOk()->assertDontSee('Awaiting import permit');
+
+        $this->event($parcel, $this->rider, ['event' => 'other', 'custom_title' => 'x'])->assertForbidden();
+        $riderOk = TrackingStatus::where('rider_can_use', true)->first();
+        $staffOnly = TrackingStatus::where('rider_can_use', false)->first();
+        $this->event($parcel, $this->rider, ['event' => 'update:'.$riderOk->id])->assertSessionHas('success');
+        $this->event($parcel, $this->rider, ['event' => 'update:'.$staffOnly->id])->assertNotFound();
+        $this->event($parcel, $this->owner, ['event' => 'update:'.$riderOk->id])->assertForbidden();
+    }
+
+    public function test_admin_can_correct_status_but_not_undo_a_paid_out_delivery(): void
+    {
+        $parcel = $this->createParcel();
+        $parcel->update(['rider_id' => $this->rider->id]);
+
+        $this->event($parcel, $this->staff, ['event' => 'override:delivered'])->assertForbidden();
+
+        $this->event($parcel, $this->admin, ['event' => 'override:delivered'])->assertSessionHas('success');
+        $parcel->refresh();
+        $this->assertSame(ParcelStatus::Delivered, $parcel->status);
+        $this->assertEquals(3.00, (float) $parcel->rider_commission);
+        $this->assertTrue($parcel->events()->where('title', 'like', 'Status corrected%')->where('is_public', false)->exists());
+
+        $this->event($parcel, $this->admin, ['event' => 'override:out_for_delivery'])->assertSessionHas('success');
+        $parcel->refresh();
+        $this->assertNull($parcel->delivered_at);
+        $this->assertNull($parcel->rider_commission);
+
+        $this->event($parcel, $this->admin, ['event' => 'override:delivered']);
+        $this->actingAs($this->admin)->post('/payouts', ['type' => 'merchant', 'ids' => [$this->merchant->id]]);
+        $this->event($parcel, $this->admin, ['event' => 'override:returned'])->assertSessionHas('error');
+        $this->assertSame(ParcelStatus::Delivered, $parcel->fresh()->status);
+    }
+
+    public function test_bulk_custom_update_and_admin_page(): void
+    {
+        $a = $this->createParcel();
+        $b = $this->createParcel();
+        $status = TrackingStatus::where('name', 'Delayed by weather')->firstOrFail();
+
+        $this->actingAs($this->staff)->post('/parcels/bulk', ['ids' => [$a->id, $b->id], 'action' => 'status', 'event' => 'update:'.$status->id])
+            ->assertSessionHas('success');
+        $this->assertSame(2, \App\Models\ParcelEvent::where('title', 'Delayed by weather')->count());
+
+        $this->actingAs($this->admin)->get('/admin/tracking-statuses')->assertOk()->assertSee('Delayed by weather');
+        $this->actingAs($this->admin)->post('/admin/tracking-statuses', ['name' => 'Awaiting pickup slot', 'is_public' => 1, 'notify_customer' => 0, 'rider_can_use' => 1, 'is_active' => 1])->assertSessionHas('success');
+        $this->actingAs($this->admin)->post('/admin/tracking-statuses', ['name' => 'Awaiting pickup slot'])->assertSessionHasErrors('name');
+        $this->actingAs($this->staff)->get('/admin/tracking-statuses')->assertForbidden();
     }
 }

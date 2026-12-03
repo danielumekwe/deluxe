@@ -161,3 +161,16 @@ if ('IntersectionObserver' in window) {
 } else {
     document.querySelectorAll('[data-reveal]').forEach((el) => el.classList.add('is-visible'));
 }
+
+// Parcel page: show the free-text fields for "Other" and a warning for admin corrections
+document.querySelectorAll('[data-event-select]').forEach((select) => {
+    const form = select.closest('[data-event-form]');
+    const sync = () => {
+        form.querySelector('[data-other-fields]')?.classList.toggle('hidden', select.value !== 'other');
+        form.querySelector('[data-override-warning]')?.classList.toggle('hidden', !select.value.startsWith('override:'));
+        const title = form.querySelector('[name="custom_title"]');
+        if (title) title.required = select.value === 'other';
+    };
+    select.addEventListener('change', sync);
+    sync();
+});

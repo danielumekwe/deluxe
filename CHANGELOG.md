@@ -1,5 +1,33 @@
 # Changelog
 
+## [Unreleased]: Licensed installs
+
+### Added
+
+- **Installer** at `/install`.
+  - Steps: prepare the database, activate the installation code, then create the first administrator.
+  - Runs before any admin exists and needs no terminal beyond `key:generate`.
+- **License enforcement.**
+  - Installation codes come from the vendor's License Manager and are locked to one domain.
+  - Tokens are signed with Ed25519 and verified on every request against the public key built into the release. The database cannot forge or extend a license.
+  - **Revoked or suspended:** the site is locked.
+  - **Expired:** the site is read-only.
+  - **Check-in overdue:** a banner first, then read-only once 7 days have passed after the token's 14-day validity. Data is never deleted.
+- **Daily license check-in** (`license:check`, scheduled).
+  - Falls back to a check after a page load on hosts without cron.
+  - Sends the domain, version and counts only.
+- **Plan limits:** a maximum number of staff accounts (admins, branch staff, riders; merchants not counted) and branches.
+- **Plan features:** SMS, WhatsApp Cloud API and live chat follow the license.
+- **Admin → License page:**
+  - status, plan, limits and usage, expiry and last check;
+  - "Check now";
+  - "Deactivate this site" to move domains.
+- **`scripts/build-release.sh`:**
+  - writes the License Manager URL and public key into the build and switches it to release mode;
+  - installs production dependencies and built assets;
+  - encodes `app/` with ionCube when `IONCUBE_ENCODER` is set (and warns loudly when it isn't);
+  - checks that the build boots, and zips it.
+
 ## [Unreleased]: WhatsApp Cloud API and integration hardening
 
 ### Added

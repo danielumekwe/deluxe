@@ -2,6 +2,7 @@
 @php($current = old('sms_provider', $s('sms_provider')))
 <x-layouts.app title="SMS Gateway">
     <x-page-header title="SMS gateway settings" subtitle="Send parcel SMS through your own provider account. Credentials are stored encrypted and never shown again." />
+    @include('partials.feature-locked', ['feature' => 'sms', 'name' => 'SMS sending'])
 
     <div class="grid gap-6 xl:grid-cols-3">
         <form method="POST" action="{{ route('admin.comm.sms.update') }}" class="card space-y-6 p-6 xl:col-span-2">

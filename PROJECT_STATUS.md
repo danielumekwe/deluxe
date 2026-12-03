@@ -24,7 +24,7 @@ _Last updated: 2026-12-03_
 
 ## Tests
 
-`php artisan test`: **94 tests pass**.
+`php artisan test`: **109 tests pass**.
 
 | Suite | Covers |
 | --- | --- |
@@ -36,6 +36,7 @@ _Last updated: 2026-12-03_
 | `Communication/LiveChatTest` | Token hashing, conversation privacy, validation/honeypot/link limits, rate limiting, admin reply/unread, resolve/reopen/delete, working hours, retention prune |
 | `Communication/NotificationTest` | Event mapping (origin/destination facility), recipients, HTML escaping, de-duplication, queueing, outage does not block status updates, retry, invalid phone handling |
 | `Communication/WhatsAppCloudTest` | Token encryption/masking, settings validation, template send payload, unapproved/mismatched templates refused, error classification and token scrubbing, connection test, template sync, webhook handshake, signature validation, forward-only status updates, event mapping + de-duplication + retry, admin-only access |
+| `LicensingTest` | Release-mode enforcement: install redirect (even on localhost), activation and domain lock, server refusals, copied site on another domain, edited/forged/foreign tokens, revoked/suspended lock, expired and offline read-only, grace period, check-in sends counts only, unreachable server keeps license, staff/branch limits, feature gating, deactivate to move |
 | `Communication/TemplateEditorTest` | Event list, toggles, unknown-variable validation, HTML sanitising, preview, restore default |
 
 No test contacts a real email, SMS or WhatsApp service. `Http::preventStrayRequests()` fails any test that tries.
@@ -47,8 +48,18 @@ No test contacts a real email, SMS or WhatsApp service. `Http::preventStrayReque
 - **WhatsApp Business Platform**: a Meta app with WhatsApp, a registered phone number, a permanent System User token, the app secret, and **message templates approved in WhatsApp Manager**. Set the webhook callback URL and verify token in Meta and subscribe to the `messages` field.
 - **WhatsApp number** for the click-to-chat button.
 - **Cron entry** for `schedule:run` (see INSTALLATION.md).
+- **Licensing**:
+  1. Deploy the License Manager (separate private repository) over HTTPS.
+  2. Run `php artisan license:keygen` there and back up the key file.
+  3. Build buyer zips with `scripts/build-release.sh`, using that URL and public key.
+  4. Buy an **ionCube Encoder** licence so the license checks in `app/` are encoded. Without it, a buyer with PHP knowledge can remove them.
 
 ## Known limitations
+
+- **Copy protection is a deterrent, not a guarantee.**
+  - Tokens are signed with Ed25519, so they cannot be forged or edited. The release build is encoded with ionCube.
+  - Even so, no PHP product is uncrackable: someone determined can patch an encoded build.
+  - The license agreement, controlled updates and support are the real enforcement.
 
 - **Delivery reports.**
   - **WhatsApp:** *Delivered* is recorded from signed webhooks.

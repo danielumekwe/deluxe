@@ -1,6 +1,7 @@
 @php($s = fn ($k) => \App\Models\Setting::get($k))
 <x-layouts.app title="WhatsApp Settings">
     <x-page-header title="WhatsApp settings" subtitle="Two independent features: a click-to-chat button on your website, and automated notifications through the official WhatsApp Business Platform (Cloud API)." />
+    @include('partials.feature-locked', ['feature' => 'whatsapp', 'name' => 'WhatsApp Cloud API messaging'])
 
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-6 xl:col-span-2">

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Role;
+use App\Licensing\Licensing;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,6 +28,9 @@ class TeamController extends Controller
     {
         $user = $request->user();
         $data = $this->validated($request);
+        if (Licensing::isStaffRole($data['role'] ?? null) && ($limit = Licensing::current()->staffLimitError())) {
+            return back()->withInput()->with('error', $limit);
+        }
         User::create([
             ...$data,
             'branch_id' => $user->branch_id,

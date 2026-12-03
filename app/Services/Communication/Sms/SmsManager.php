@@ -3,6 +3,7 @@
 namespace App\Services\Communication\Sms;
 
 use App\Contracts\SmsProvider;
+use App\Licensing\Licensing;
 use App\Models\Setting;
 use App\Services\Communication\Sms\Providers\AfricasTalkingProvider;
 use App\Services\Communication\Sms\Providers\CustomHttpProvider;
@@ -91,7 +92,7 @@ class SmsManager
 
     public static function enabled(): bool
     {
-        return Setting::bool('sms_enabled') && static::isConfigured();
+        return Setting::bool('sms_enabled') && static::isConfigured() && Licensing::current()->allows('sms');
     }
 
     public static function isConfigured(?string $name = null): bool

@@ -57,9 +57,14 @@ Demo accounts (password `password`):
 | [PROJECT_STATUS.md](PROJECT_STATUS.md) | What is complete, test coverage, known limitations |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 
+**Selling Delix.**
+- Buyers install from a zip built with `scripts/build-release.sh`.
+- Each buyer activates it with an installation code issued from the private **Delix License Manager** (a separate application and repository).
+- See *License* in INSTALLATION.md.
+
 ## Tech stack
 
-- Laravel 13 and PHP 8.3+
+- Laravel 13 and PHP 8.4+
 - Blade, Tailwind CSS 4, Vite and Chart.js
 - SQLite or MySQL
 - Laravel's database queue

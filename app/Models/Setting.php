@@ -80,6 +80,7 @@ class Setting extends Model
         'sms_termii_api_key', 'sms_africastalking_api_key', 'sms_twilio_auth_token',
         'sms_vonage_api_secret', 'sms_custom_api_key',
         'whatsapp_api_access_token', 'whatsapp_api_app_secret', 'whatsapp_api_verify_token',
+        'license_key',
     ];
 
     public $timestamps = false;

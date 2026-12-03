@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Licensing\Licensing;
 use App\Models\Branch;
 use App\Models\Merchant;
 use App\Models\User;
@@ -34,7 +35,11 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
-        User::create($this->validated($request));
+        $data = $this->validated($request);
+        if (Licensing::isStaffRole($data['role']) && ($limit = Licensing::current()->staffLimitError())) {
+            return back()->withInput()->with('error', $limit);
+        }
+        User::create($data);
 
         return redirect()->route('admin.users.index')->with('success', 'Account created.');
     }
@@ -52,6 +57,9 @@ class UserController extends Controller
         }
         if ($user->is($request->user()) && ($data['role'] !== Role::Admin->value || ! $data['is_active'])) {
             return back()->with('error', 'You cannot remove your own admin access.');
+        }
+        if (! Licensing::isStaffRole($user->role) && Licensing::isStaffRole($data['role']) && ($limit = Licensing::current()->staffLimitError())) {
+            return back()->withInput()->with('error', $limit);
         }
         $user->update($data);
 

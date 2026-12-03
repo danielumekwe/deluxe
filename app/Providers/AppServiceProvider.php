@@ -2,11 +2,14 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureLicensed;
 use App\Models\NotificationTemplate;
 use App\Services\Communication\MailSettings;
 use App\Services\Communication\Notifications\NotificationEvents;
 use App\Services\Communication\Sms\SmsManager;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\RateLimiter;
@@ -24,8 +27,17 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::defaultView('pagination::tailwind');
 
+        // License enforcement on every web page (see App\Licensing).
+        $kernel = $this->app->make(HttpKernel::class);
+        $kernel->appendMiddlewareToGroup('web', EnsureLicensed::class);
+        $kernel->addToMiddlewarePriorityBefore(AuthenticatesRequests::class, EnsureLicensed::class);
+
         // Templates are addressed by event key and created from defaults on first use.
         Route::bind('template', fn (string $event) => NotificationEvents::exists($event) ? NotificationTemplate::forEvent($event) : abort(404));
+
+        // Installer and license calls (own counters; plain throttle:x,y shares one counter per visitor).
+        RateLimiter::for('install', fn (Request $r) => Limit::perMinute(30)->by('install:'.$r->ip()));
+        RateLimiter::for('license-call', fn (Request $r) => Limit::perMinute(6)->by('license-call:'.($r->user()?->id ?? $r->ip())));
 
         // Live chat abuse limits (per IP, and per conversation token where there is one).
         RateLimiter::for('chat-start', fn (Request $r) => [Limit::perMinute(3)->by('chat-start:'.$r->ip()), Limit::perHour(15)->by('chat-start-h:'.$r->ip())]);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\ParcelStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Licensing\Licensing;
 use App\Models\Branch;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -30,6 +31,9 @@ class BranchController extends Controller
 
     public function store(Request $request)
     {
+        if ($limit = Licensing::current()->branchLimitError()) {
+            return back()->withInput()->with('error', $limit);
+        }
         Branch::create($this->validated($request));
 
         return redirect()->route('admin.branches.index')->with('success', 'Branch created.');

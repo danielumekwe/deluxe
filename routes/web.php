@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\Communication as Comm;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Chat\ChatController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InstallController;
 use App\Http\Controllers\ParcelBulkController;
 use App\Http\Controllers\ParcelController;
 use App\Http\Controllers\PayoutController;
@@ -13,6 +14,15 @@ use App\Http\Controllers\PublicController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use Illuminate\Support\Facades\Route;
+
+// Installation and license (always reachable; see EnsureLicensed)
+Route::prefix('install')->middleware('throttle:install')->group(function () {
+    Route::get('/', [InstallController::class, 'show'])->name('install');
+    Route::post('/database', [InstallController::class, 'database'])->name('install.database');
+    Route::post('/activate', [InstallController::class, 'activate'])->middleware('throttle:license-call')->name('install.activate');
+    Route::post('/check', [InstallController::class, 'recheck'])->middleware('throttle:license-call')->name('install.check');
+    Route::post('/admin', [InstallController::class, 'admin'])->name('install.admin');
+});
 
 // Website / landing page
 Route::get('/', [PublicController::class, 'home'])->name('home');
@@ -84,6 +94,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('reports', [Admin\ReportController::class, 'index'])->name('reports');
         Route::redirect('notifications', '/admin/communication/logs')->name('notifications');
         Route::get('settings', [Admin\SettingController::class, 'edit'])->name('settings');
+        Route::get('license', [Admin\LicenseController::class, 'show'])->name('license');
+        Route::post('license/check', [Admin\LicenseController::class, 'check'])->middleware('throttle:license-call')->name('license.check');
+        Route::post('license/deactivate', [Admin\LicenseController::class, 'deactivate'])->name('license.deactivate');
         Route::put('settings', [Admin\SettingController::class, 'update'])->name('settings.update');
         Route::resource('tracking-statuses', Admin\TrackingStatusController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::get('inquiries', [Admin\InquiryController::class, 'index'])->name('inquiries.index');

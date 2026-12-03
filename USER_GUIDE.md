@@ -28,6 +28,24 @@
 
 ---
 
+## License (Admin)
+
+**Admin → License** shows the following:
+- who the copy is licensed to;
+- the domain and plan;
+- staff and branch usage against the plan limits;
+- the included features;
+- the expiry date and the last successful check.
+
+Two actions are available:
+- **Check now**: refreshes the license immediately, for example after your vendor renews it.
+- **Deactivate this site**: frees your code so it can be used on a new domain. Type `DEACTIVATE` to confirm.
+
+Notices you may see:
+- **Amber banner:** the daily check couldn't reach the license server. Everything still works. Make sure the server allows outgoing HTTPS.
+- **Read-only:** the license expired, or nothing could be verified for about three weeks. You can view everything but not change anything until it is renewed or reconnects.
+- **Locked:** the license was suspended or revoked. Contact your vendor. Your data is kept.
+
 ## Communication & Integrations (Admin)
 
 All of these pages are in the admin sidebar under **Communication & Integrations**. Every change is recorded in the page's *Change history*. The history shows who changed which field; values are never recorded.

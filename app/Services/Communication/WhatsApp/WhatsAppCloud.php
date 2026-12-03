@@ -2,6 +2,7 @@
 
 namespace App\Services\Communication\WhatsApp;
 
+use App\Licensing\Licensing;
 use App\Models\Setting;
 use App\Models\WhatsAppTemplate;
 use App\Services\Communication\Sms\SmsResult;
@@ -26,7 +27,7 @@ class WhatsAppCloud
 
     public static function enabled(): bool
     {
-        return Setting::bool('whatsapp_api_enabled') && static::isConfigured();
+        return Setting::bool('whatsapp_api_enabled') && static::isConfigured() && Licensing::current()->allows('whatsapp');
     }
 
     public static function isConfigured(): bool

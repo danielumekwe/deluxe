@@ -4,6 +4,7 @@
     <x-page-header title="Website live chat" subtitle="A chat widget on the public website. Messages arrive in the Live Chat inbox. Works on any host: the widget checks for replies every few seconds (no WebSockets needed).">
         <x-slot:actions><a href="{{ route('admin.comm.chat.index') }}" class="btn-secondary">Open inbox</a></x-slot:actions>
     </x-page-header>
+    @include('partials.feature-locked', ['feature' => 'live_chat', 'name' => 'live chat'])
 
     <form method="POST" action="{{ route('admin.comm.chat.settings.update') }}" class="grid gap-6 xl:grid-cols-3">
         @csrf @method('PUT')

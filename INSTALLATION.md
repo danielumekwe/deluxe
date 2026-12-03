@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- PHP 8.3+ with these extensions: `pdo_sqlite` or `pdo_mysql`, `mbstring`, `openssl`, `curl`, `dom`, `fileinfo`
+- PHP 8.4+ with these extensions: `pdo_sqlite` or `pdo_mysql`, `mbstring`, `openssl`, `curl`, `dom`, `fileinfo`, `sodium` (and the ionCube Loader for release builds)
 - Composer 2
 - Node 20+ to build front-end assets. It is only needed at build time; you can build locally and upload `public/build`.
 - A database: SQLite, or MySQL 8 / MariaDB 10.6+
@@ -12,45 +12,54 @@ No Redis, WebSockets, Node process or Supervisor is required.
 
 ## Install
 
+You need the Delix zip and the **installation code** (`DLX-XXXXX-XXXXX-XXXXX-XXXXX`) you received with your purchase. The code works on one domain.
+
+1. Upload and extract the zip on your server. Point the domain's document root at the `public/` folder.
+2. Create a MySQL database and user in your hosting panel.
+3. Copy `.env.example` to `.env` and fill in `APP_URL` and the `DB_` lines. (For SQLite: set `DB_CONNECTION=sqlite` and delete the other `DB_` lines.)
+4. Generate the encryption key, from the hosting panel's Terminal:
+
+   ```bash
+   php artisan key:generate
+   ```
+
+5. Open `https://your-domain.com/install` and follow the three steps:
+   - **Database**: creates the tables.
+   - **Installation code**: activates Delix for this domain.
+   - **Administrator**: your company name and the first admin login.
+6. Add the cron entry (see *Queue and scheduler*), then run `php artisan storage:link`.
+
+The server must allow outgoing HTTPS connections, so the license can be checked (see *License* below).
+
+> **Important: `APP_KEY`.** Email, SMS and WhatsApp credentials and the installation code are encrypted with `APP_KEY`. If you change or lose the key, these must be entered again.
+
+### License
+
+- **Domain lock.** The installation code is locked to the domain where you activate it (`www.` is ignored).
+  - A copy of the files or database on another domain asks for a code and will not run.
+  - Local test copies (`localhost`, `*.test`) can be activated with the same code without using up your domain.
+- **Daily check.** Delix checks its license once a day.
+  - It sends only the domain, the version and counts: users, branches, parcels.
+  - If the license server can't be reached, Delix keeps working, and the License page shows when the check succeeded last.
+  - About three weeks without a successful check makes the site read-only until it connects again.
+- **Expired or revoked.**
+  - An expired license makes the site **read-only**: pages open, but changes are refused.
+  - A suspended or revoked license **locks** the site.
+  - Your data is never deleted.
+- **Moving to a new domain.**
+  1. On the old site, go to **Admin → License → Deactivate this site**.
+  2. Install on the new domain with the same code.
+  3. To keep your data, move the database too.
+
+### Developers (source checkout)
+
 ```bash
-git clone https://github.com/danielumekwe/deluxe.git delix && cd delix
-composer install --no-dev --optimize-autoloader
-cp .env.example .env
-php artisan key:generate
+composer install && npm ci && npm run build
+cp .env.example .env && php artisan key:generate
+php artisan migrate --seed       # demo data and demo accounts
 ```
 
-Edit `.env`:
-
-```dotenv
-APP_NAME="Delix"
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://your-domain.com
-
-DB_CONNECTION=mysql        # or sqlite
-DB_HOST=127.0.0.1
-DB_DATABASE=delix
-DB_USERNAME=...
-DB_PASSWORD=...
-
-QUEUE_CONNECTION=database  # notifications are queued
-CACHE_STORE=database
-SESSION_DRIVER=database
-```
-
-Then run:
-
-```bash
-php artisan migrate --force
-php artisan db:seed --force      # optional: demo data and demo accounts
-npm ci && npm run build          # or upload public/build from your machine
-php artisan storage:link
-php artisan config:cache && php artisan route:cache && php artisan view:cache
-```
-
-Point the web server's document root at `public/`.
-
-> **Important: `APP_KEY`.** Email and SMS credentials are encrypted with `APP_KEY`. If you change or lose the key, saved credentials can no longer be decrypted and must be entered again in the dashboard.
+A source checkout needs no installation code on `localhost` or `*.test`. Release builds, made with `scripts/build-release.sh`, always do.
 
 ## Email and SMS configuration
 

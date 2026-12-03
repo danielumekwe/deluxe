@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Licensing\Licensing;
 use App\Models\Setting;
 use Illuminate\Support\Carbon;
 
@@ -13,7 +14,7 @@ class ChatAvailability
 
     public static function enabled(): bool
     {
-        return Setting::bool('chat_enabled');
+        return Setting::bool('chat_enabled') && Licensing::current()->allows('live_chat');
     }
 
     public static function online(?Carbon $at = null): bool
